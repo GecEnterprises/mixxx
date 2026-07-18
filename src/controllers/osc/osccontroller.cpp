@@ -99,7 +99,11 @@ class OscController::Worker final : public QObject {
 
   private slots:
     void readPendingDatagrams() {
-        while (m_pSocket && m_pSocket->hasPendingDatagrams()) {
+        constexpr int kMaxDatagramsPerTurn = 256;
+        int datagramsRead = 0;
+        while (m_pSocket && m_pSocket->hasPendingDatagrams() &&
+                datagramsRead < kMaxDatagramsPerTurn) {
+            ++datagramsRead;
             const DecodeResult result = Codec::decode(m_pSocket->receiveDatagram().data());
             if (!result) {
                 emitActivity(false,
@@ -112,6 +116,10 @@ class OscController::Worker final : public QObject {
             for (const Message& message : result.messages) {
                 dispatch(message);
             }
+        }
+        if (m_pSocket && m_pSocket->hasPendingDatagrams()) {
+            QMetaObject::invokeMethod(
+                    this, &Worker::readPendingDatagrams, Qt::QueuedConnection);
         }
     }
 

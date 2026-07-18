@@ -47,9 +47,13 @@ class OscControllerTest : public MixxxTest {
     }
 
     void send(const Configuration& configuration, const Message& message) {
-        QUdpSocket sender;
         const QByteArray packet = Codec::encodeMessage(message);
         ASSERT_FALSE(packet.isEmpty());
+        sendPacket(configuration, packet);
+    }
+
+    void sendPacket(const Configuration& configuration, const QByteArray& packet) {
+        QUdpSocket sender;
         ASSERT_EQ(sender.writeDatagram(
                           packet, QHostAddress::LocalHost, configuration.listenPort),
                 packet.size());
@@ -261,6 +265,44 @@ TEST_F(OscControllerTest, ActivityReportsAcceptedAndRejectedRequests) {
             activitySpy.takeFirst().first().value<ActivityEntry>();
     EXPECT_FALSE(rejected.accepted);
     EXPECT_TRUE(rejected.summary.contains(QStringLiteral("not-supported")));
+}
+
+TEST_F(OscControllerTest, ImmediateBundleDispatchesMessagesInOrder) {
+    const ConfigKey key(QStringLiteral("[OscControllerTest]"), QStringLiteral("bundle"));
+    ControlObject control(key);
+    OscController controller;
+    QSignalSpy activitySpy(&controller, &OscController::activity);
+    const Configuration configuration = startController(&controller);
+    const QList<Message> messages{
+            {QStringLiteral("/mixxx/v1/control/set"),
+                    {key.group, key.item, 0.25F}},
+            {QStringLiteral("/mixxx/v1/control/set"),
+                    {key.group, key.item, 0.75F}},
+    };
+
+    sendPacket(configuration, Codec::encodeImmediateBundle(messages));
+
+    QTRY_COMPARE_WITH_TIMEOUT(control.get(), 0.75, 1000);
+    QTRY_COMPARE_WITH_TIMEOUT(activitySpy.size(), 2, 1000);
+    EXPECT_TRUE(activitySpy.at(0).first().value<ActivityEntry>().accepted);
+    EXPECT_TRUE(activitySpy.at(1).first().value<ActivityEntry>().accepted);
+}
+
+TEST_F(OscControllerTest, InvalidPacketDoesNotPreventLaterRequests) {
+    const ConfigKey key(QStringLiteral("[OscControllerTest]"), QStringLiteral("recovery"));
+    ControlObject control(key);
+    OscController controller;
+    QSignalSpy activitySpy(&controller, &OscController::activity);
+    const Configuration configuration = startController(&controller);
+
+    sendPacket(configuration, QByteArray::fromHex("01020304"));
+    ASSERT_TRUE(activitySpy.wait());
+    EXPECT_FALSE(activitySpy.takeFirst().first().value<ActivityEntry>().accepted);
+
+    send(configuration,
+            Message{QStringLiteral("/mixxx/v1/control/set"),
+                    {key.group, key.item, 0.875F}});
+    QTRY_COMPARE_WITH_TIMEOUT(control.get(), 0.875, 1000);
 }
 
 } // namespace
