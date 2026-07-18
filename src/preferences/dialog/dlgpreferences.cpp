@@ -13,6 +13,7 @@
 #include <QtGlobal>
 
 #include "controllers/dlgprefcontrollers.h"
+#include "controllers/osc/dlgprefosccontroller.h"
 #include "library/library.h"
 #include "library/trackcollectionmanager.h"
 #include "moc_dlgpreferences.cpp"
@@ -130,6 +131,16 @@ DlgPreferences::DlgPreferences(
                           pControllerRootItem),
             tr("Controllers"),
             "ic_preferences_controllers.svg");
+
+    QTreeWidgetItem* pOscControllerItem =
+            new QTreeWidgetItem(QTreeWidgetItem::Type);
+    addPageWidget(PreferencesPage(
+                          new mixxx::osc::DlgPrefOscController(
+                                  this, m_pConfig, pControllerManager),
+                          pOscControllerItem),
+            tr("OSC"),
+            "ic_preferences_controllers.svg");
+    pControllerRootItem->addChild(pOscControllerItem);
 
 #ifdef __VINYLCONTROL__
     // It's important for this to be before the connect for wsound.

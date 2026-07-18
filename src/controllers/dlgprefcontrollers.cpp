@@ -182,9 +182,9 @@ void DlgPrefControllers::destroyControllerWidgets() {
         m_pDlgPreferences->removePageWidget(pControllerDlg);
     }
 
-    m_controllerTreeItems.clear();
-    while (m_pControllersRootItem->childCount() > 0) {
-        QTreeWidgetItem* pControllerTreeItem = m_pControllersRootItem->takeChild(0);
+    while (!m_controllerTreeItems.isEmpty()) {
+        QTreeWidgetItem* pControllerTreeItem = m_controllerTreeItems.takeLast();
+        m_pControllersRootItem->removeChild(pControllerTreeItem);
         delete pControllerTreeItem;
     }
 }

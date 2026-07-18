@@ -85,7 +85,7 @@ QString firstAvailableFilename(QSet<QString>& filenames,
     return filename;
 }
 
-bool controllerCompare(Controller *a,Controller *b) {
+bool controllerCompare(Controller* a, Controller* b) {
     return a->getName() < b->getName();
 }
 
@@ -103,6 +103,8 @@ ControllerManager::ControllerManager(UserSettingsPointer pConfig)
           m_skipPoll(false) {
     qRegisterMetaType<std::shared_ptr<LegacyControllerMapping>>(
             "std::shared_ptr<LegacyControllerMapping>");
+    qRegisterMetaType<mixxx::osc::Configuration>();
+    qRegisterMetaType<mixxx::osc::RuntimeStatus>();
 
     // Create controller mapping paths in the user's home directory.
     QString userMappings = userMappingsPath(m_pConfig);
@@ -130,6 +132,10 @@ ControllerManager::ControllerManager(UserSettingsPointer pConfig)
             this,
             &ControllerManager::slotSetUpDevices);
     connect(this, &ControllerManager::requestShutdown, this, &ControllerManager::slotShutdown);
+    connect(this,
+            &ControllerManager::requestApplyOscConfiguration,
+            this,
+            &ControllerManager::slotApplyOscConfiguration);
 
     // Signal that we should run slotInitialize once our event loop has started
     // up. invokeMethod with QueuedConnection will post an event to our event loop,
@@ -156,6 +162,24 @@ ControllerLearningEventFilter* ControllerManager::getControllerLearningEventFilt
 void ControllerManager::slotInitialize() {
     DEBUG_ASSERT_THIS_QOBJECT_THREAD_AFFINITY();
     qDebug() << "ControllerManager:slotInitialize";
+
+    m_pOscController = std::make_unique<mixxx::osc::OscController>();
+    connect(m_pOscController.get(),
+            &mixxx::osc::OscController::statusChanged,
+            this,
+            [this](const mixxx::osc::RuntimeStatus& status) {
+                {
+                    const auto locker = lockMutex(&m_mutex);
+                    m_oscStatus = status;
+                }
+                emit oscStatusChanged(status);
+            });
+    mixxx::osc::Configuration oscConfiguration =
+            mixxx::osc::loadConfiguration(m_pConfig);
+    if (CmdlineArgs::Instance().getSafeMode()) {
+        oscConfiguration.enabled = false;
+    }
+    m_pOscController->applyConfiguration(oscConfiguration);
 
     // Initialize mapping info parsers. This object is only for use in the main
     // thread. Do not touch it from within ControllerManager.
@@ -189,6 +213,7 @@ void ControllerManager::slotInitialize() {
 void ControllerManager::slotShutdown() {
     DEBUG_ASSERT_THIS_QOBJECT_THREAD_AFFINITY();
     stopPolling();
+    m_pOscController.reset();
 
     // Clear m_enumerators before deleting the enumerators to prevent other code
     // paths from accessing them during teardown.
@@ -204,6 +229,24 @@ void ControllerManager::slotShutdown() {
     // Stop the event loop after the enumerators are torn down, since the
     // controller scripting engines live inside the enumerators.
     m_pThread->quit();
+}
+
+mixxx::osc::RuntimeStatus ControllerManager::getOscStatus() const {
+    const auto locker = lockMutex(&m_mutex);
+    return m_oscStatus;
+}
+
+void ControllerManager::slotApplyOscConfiguration(
+        const mixxx::osc::Configuration& configuration) {
+    DEBUG_ASSERT_THIS_QOBJECT_THREAD_AFFINITY();
+    if (!m_pOscController) {
+        return;
+    }
+    mixxx::osc::Configuration effectiveConfiguration = configuration;
+    if (CmdlineArgs::Instance().getSafeMode()) {
+        effectiveConfiguration.enabled = false;
+    }
+    m_pOscController->applyConfiguration(effectiveConfiguration);
 }
 
 void ControllerManager::updateControllerList() {
@@ -256,7 +299,7 @@ QList<Controller*> ControllerManager::getControllerList(bool bOutputDevices, boo
 
     for (Controller* device : controllers) {
         if ((bOutputDevices == device->isOutputDevice()) ||
-            (bInputDevices == device->isInputDevice())) {
+                (bInputDevices == device->isInputDevice())) {
             filteredDeviceList.push_back(device);
         }
     }
@@ -398,7 +441,7 @@ void ControllerManager::slotPollDevices() {
     if (m_skipPoll) {
         // skip poll in overload situation
         m_skipPoll = false;
-        //qDebug() << "ControllerManager::pollDevices() skip";
+        // qDebug() << "ControllerManager::pollDevices() skip";
         return;
     }
 
@@ -413,7 +456,7 @@ void ControllerManager::slotPollDevices() {
     if (duration > kPollInterval) {
         m_skipPoll = true;
     }
-    //qDebug() << "ControllerManager::pollDevices()" << duration << start;
+    // qDebug() << "ControllerManager::pollDevices()" << duration << start;
 }
 
 void ControllerManager::openController(Controller* pController) {

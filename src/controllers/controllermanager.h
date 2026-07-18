@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "controllers/controllerenumerator.h"
+#include "controllers/osc/osccontroller.h"
 #include "preferences/usersettings.h"
 #include "util/duration.h"
 
@@ -18,7 +19,7 @@ class LegacyControllerMapping;
 class ControllerEnumerator;
 
 /// Function to sort controllers by name
-bool controllerCompare(Controller *a, Controller *b);
+bool controllerCompare(Controller* a, Controller* b);
 
 /// Manages enumeration/operation/deletion of hardware controllers.
 class ControllerManager : public QObject {
@@ -30,7 +31,7 @@ class ControllerManager : public QObject {
     static const mixxx::Duration kPollInterval;
 
     QList<Controller*> getControllers() const;
-    QList<Controller*> getControllerList(bool outputDevices=true, bool inputDevices=true);
+    QList<Controller*> getControllerList(bool outputDevices = true, bool inputDevices = true);
     ControllerLearningEventFilter* getControllerLearningEventFilter() const;
     QSharedPointer<MappingInfoEnumerator> getMainThreadUserMappingEnumerator() const {
         return m_pMainThreadUserMappingEnumerator;
@@ -39,9 +40,15 @@ class ControllerManager : public QObject {
         return m_pMainThreadSystemMappingEnumerator;
     }
     QString getConfiguredMappingFileForDevice(const QString& name) const;
+    mixxx::osc::RuntimeStatus getOscStatus() const;
 
     /// Prevent other parts of Mixxx from having to manually connect to our slots
-    void setUpDevices() { emit requestSetUpDevices(); };
+    void setUpDevices() {
+        emit requestSetUpDevices();
+    };
+    void applyOscConfiguration(const mixxx::osc::Configuration& configuration) {
+        emit requestApplyOscConfiguration(configuration);
+    }
 
     static QList<QString> getMappingPaths(UserSettingsPointer pConfig);
 
@@ -52,6 +59,8 @@ class ControllerManager : public QObject {
     void requestShutdown();
     void requestInitialize();
     void mappingApplied(bool applied);
+    void oscStatusChanged(const mixxx::osc::RuntimeStatus& status);
+    void requestApplyOscConfiguration(const mixxx::osc::Configuration& configuration);
 
   public slots:
     void slotApplyMapping(Controller* pController,
@@ -69,6 +78,7 @@ class ControllerManager : public QObject {
     void slotShutdown();
     /// Calls poll() on all devices that have isPolling() true.
     void slotPollDevices();
+    void slotApplyOscConfiguration(const mixxx::osc::Configuration& configuration);
 
   private:
     void updateControllerList();
@@ -91,6 +101,8 @@ class ControllerManager : public QObject {
     /// Guarded by m_mutex for main-thread reads.
     /// Written only on the ControllerManager thread
     QList<Controller*> m_controllers;
+    std::unique_ptr<mixxx::osc::OscController> m_pOscController;
+    mixxx::osc::RuntimeStatus m_oscStatus;
     /// The single shared background thread that drives the entire ControllerManager,
     /// all ControllerEnumerators, and all Controller instances.
     std::unique_ptr<QThread> m_pThread;

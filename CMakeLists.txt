@@ -1242,6 +1242,8 @@ add_library(
   src/controllers/midi/midioutputhandler.cpp
   src/controllers/midi/midiutils.cpp
   src/controllers/osc/oscmessage.cpp
+  src/controllers/osc/osccontroller.cpp
+  src/controllers/osc/dlgprefosccontroller.cpp
   src/controllers/scripting/colormapper.cpp
   src/controllers/scripting/colormapperjsproxy.cpp
   src/controllers/scripting/controllerscriptenginebase.cpp
@@ -2931,6 +2933,7 @@ if(BUILD_TESTING)
     src/test/mock_networkaccessmanager.cpp
     src/test/musicbrainzrecordingstasktest.cpp
     src/test/oscmessage_test.cpp
+    src/test/osccontroller_test.cpp
     src/test/performancetimer_test.cpp
     src/test/playcountertest.cpp
     src/test/playermanagertest.cpp
