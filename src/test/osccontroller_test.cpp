@@ -4,8 +4,13 @@
 
 #include <QHostAddress>
 #include <QSignalSpy>
+#include <QTest>
 #include <QUdpSocket>
+#include <limits>
 
+#include "control/controlobject.h"
+#include "control/controlproxy.h"
+#include "controllers/osc/oscmessage.h"
 #include "test/mixxxtest.h"
 
 namespace mixxx::osc {
@@ -20,6 +25,33 @@ class OscControllerTest : public MixxxTest {
   protected:
     void SetUp() override {
         qRegisterMetaType<RuntimeStatus>();
+    }
+
+    Configuration startController(OscController* pController) {
+        QUdpSocket portProbe;
+        EXPECT_TRUE(portProbe.bind(QHostAddress::LocalHost, 0));
+        const quint16 port = portProbe.localPort();
+        portProbe.close();
+
+        QSignalSpy statusSpy(pController, &OscController::statusChanged);
+        Configuration configuration;
+        configuration.enabled = true;
+        configuration.listenPort = port;
+        pController->applyConfiguration(configuration);
+        EXPECT_TRUE(statusSpy.wait());
+        if (!statusSpy.isEmpty()) {
+            EXPECT_EQ(takeStatus(&statusSpy).status, Status::Listening);
+        }
+        return configuration;
+    }
+
+    void send(const Configuration& configuration, const Message& message) {
+        QUdpSocket sender;
+        const QByteArray packet = Codec::encodeMessage(message);
+        ASSERT_FALSE(packet.isEmpty());
+        ASSERT_EQ(sender.writeDatagram(
+                          packet, QHostAddress::LocalHost, configuration.listenPort),
+                packet.size());
     }
 };
 
@@ -127,6 +159,81 @@ TEST_F(OscControllerTest, ReconfigurationReleasesPreviousPort) {
 
     QUdpSocket replacement;
     EXPECT_TRUE(replacement.bind(QHostAddress::LocalHost, port));
+}
+
+TEST_F(OscControllerTest, SetWritesExistingControl) {
+    const ConfigKey key(QStringLiteral("[OscControllerTest]"), QStringLiteral("value"));
+    ControlObject control(key);
+    OscController controller;
+    const Configuration configuration = startController(&controller);
+
+    send(configuration,
+            Message{QStringLiteral("/mixxx/v1/control/set"),
+                    {key.group, key.item, 0.625F}});
+
+    QTRY_COMPARE_WITH_TIMEOUT(control.get(), 0.625, 1000);
+}
+
+TEST_F(OscControllerTest, TriggerPulsesExistingControl) {
+    const ConfigKey key(QStringLiteral("[OscControllerTest]"), QStringLiteral("trigger"));
+    ControlObject control(key, false);
+    ControlProxy observer(key);
+    QObject receiver;
+    QList<double> values;
+    ASSERT_TRUE(observer.connectValueChanged(
+            &receiver,
+            [&values](double value) {
+                values.append(value);
+            },
+            Qt::QueuedConnection));
+    OscController controller;
+    const Configuration configuration = startController(&controller);
+
+    send(configuration,
+            Message{QStringLiteral("/mixxx/v1/control/trigger"),
+                    {key.group, key.item}});
+
+    QTRY_COMPARE_WITH_TIMEOUT(values.size(), 2, 1000);
+    EXPECT_EQ(values, (QList<double>{1.0, 0.0}));
+    EXPECT_EQ(control.get(), 0.0);
+}
+
+TEST_F(OscControllerTest, InvalidSetMessagesAreDropped) {
+    const ConfigKey key(QStringLiteral("[OscControllerTest]"), QStringLiteral("unchanged"));
+    ControlObject control(key);
+    control.set(0.25);
+    OscController controller;
+    const Configuration configuration = startController(&controller);
+
+    send(configuration,
+            Message{QStringLiteral("/mixxx/v1/control/set"),
+                    {key.group, key.item, qint32{1}}});
+    send(configuration,
+            Message{QStringLiteral("/mixxx/v1/control/set"),
+                    {key.group,
+                            key.item,
+                            std::numeric_limits<float>::quiet_NaN()}});
+    send(configuration,
+            Message{QStringLiteral("/mixxx/v1/control/set"),
+                    {QString{}, key.item, 1.0F}});
+
+    QTest::qWait(100);
+    EXPECT_EQ(control.get(), 0.25);
+}
+
+TEST_F(OscControllerTest, UnknownControlIsDroppedWithoutCreatingIt) {
+    const ConfigKey key(
+            QStringLiteral("[OscControllerTest]"), QStringLiteral("does_not_exist"));
+    ASSERT_FALSE(ControlObject::exists(key));
+    OscController controller;
+    const Configuration configuration = startController(&controller);
+
+    send(configuration,
+            Message{QStringLiteral("/mixxx/v1/control/set"),
+                    {key.group, key.item, 1.0F}});
+
+    QTest::qWait(100);
+    EXPECT_FALSE(ControlObject::exists(key));
 }
 
 } // namespace
