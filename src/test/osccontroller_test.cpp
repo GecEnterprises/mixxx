@@ -25,6 +25,7 @@ class OscControllerTest : public MixxxTest {
   protected:
     void SetUp() override {
         qRegisterMetaType<RuntimeStatus>();
+        qRegisterMetaType<ActivityEntry>();
     }
 
     Configuration startController(OscController* pController) {
@@ -234,6 +235,32 @@ TEST_F(OscControllerTest, UnknownControlIsDroppedWithoutCreatingIt) {
 
     QTest::qWait(100);
     EXPECT_FALSE(ControlObject::exists(key));
+}
+
+TEST_F(OscControllerTest, ActivityReportsAcceptedAndRejectedRequests) {
+    const ConfigKey key(QStringLiteral("[OscControllerTest]"), QStringLiteral("activity"));
+    ControlObject control(key);
+    OscController controller;
+    QSignalSpy activitySpy(&controller, &OscController::activity);
+    const Configuration configuration = startController(&controller);
+
+    send(configuration,
+            Message{QStringLiteral("/mixxx/v1/control/set"),
+                    {key.group, key.item, 0.5F}});
+    ASSERT_TRUE(activitySpy.wait());
+    const ActivityEntry accepted =
+            activitySpy.takeFirst().first().value<ActivityEntry>();
+    EXPECT_TRUE(accepted.accepted);
+    EXPECT_EQ(accepted.direction, ActivityDirection::Inbound);
+    EXPECT_TRUE(accepted.summary.contains(QStringLiteral("control/set")));
+
+    send(configuration,
+            Message{QStringLiteral("/mixxx/v1/not-supported"), {}});
+    ASSERT_TRUE(activitySpy.wait());
+    const ActivityEntry rejected =
+            activitySpy.takeFirst().first().value<ActivityEntry>();
+    EXPECT_FALSE(rejected.accepted);
+    EXPECT_TRUE(rejected.summary.contains(QStringLiteral("not-supported")));
 }
 
 } // namespace

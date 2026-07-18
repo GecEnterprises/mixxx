@@ -1,6 +1,5 @@
 #include "controllers/osc/osccontroller.h"
 
-#include <bit>
 #include <QElapsedTimer>
 #include <QHash>
 #include <QHostAddress>
@@ -8,11 +7,11 @@
 #include <QNetworkDatagram>
 #include <QThread>
 #include <QUdpSocket>
+#include <bit>
 #include <limits>
 
 #include "control/controlproxy.h"
 #include "controllers/osc/oscmessage.h"
-
 #include "moc_osccontroller.cpp"
 
 namespace mixxx::osc {
@@ -96,14 +95,18 @@ class OscController::Worker final : public QObject {
 
   signals:
     void statusChanged(const mixxx::osc::RuntimeStatus& status);
+    void activity(const mixxx::osc::ActivityEntry& entry);
 
   private slots:
     void readPendingDatagrams() {
         while (m_pSocket && m_pSocket->hasPendingDatagrams()) {
             const DecodeResult result = Codec::decode(m_pSocket->receiveDatagram().data());
             if (!result) {
+                emitActivity(false,
+                        tr("Invalid packet: decode error %1")
+                                .arg(static_cast<int>(result.error)));
                 warnRateLimited(tr("Dropping invalid OSC packet (decode error %1)")
-                                        .arg(static_cast<int>(result.error)));
+                                .arg(static_cast<int>(result.error)));
                 continue;
             }
             for (const Message& message : result.messages) {
@@ -119,6 +122,8 @@ class OscController::Worker final : public QObject {
         } else if (message.address == kTriggerAddress) {
             dispatchTrigger(message);
         } else {
+            emitActivity(false,
+                    tr("Unsupported request %1").arg(message.address));
             qCDebug(kOscControllerLog)
                     << "Dropping unsupported OSC address" << message.address;
         }
@@ -129,12 +134,15 @@ class OscController::Worker final : public QObject {
                 !std::holds_alternative<QString>(message.arguments[0]) ||
                 !std::holds_alternative<QString>(message.arguments[1]) ||
                 !std::holds_alternative<float>(message.arguments[2])) {
+            emitActivity(false, tr("Malformed %1 request").arg(kSetAddress));
             warnRateLimited(tr("Dropping malformed OSC control/set message"));
             return;
         }
 
         const float value = std::get<float>(message.arguments[2]);
         if (!isFinite(value)) {
+            emitActivity(false,
+                    tr("Rejected %1: non-finite value").arg(kSetAddress));
             warnRateLimited(tr("Dropping OSC control/set with non-finite value"));
             return;
         }
@@ -143,6 +151,12 @@ class OscController::Worker final : public QObject {
                     std::get<QString>(message.arguments[0]),
                     std::get<QString>(message.arguments[1]))) {
             pProxy->set(value);
+            emitActivity(true,
+                    tr("%1 %2, %3 = %4")
+                            .arg(kSetAddress,
+                                    std::get<QString>(message.arguments[0]),
+                                    std::get<QString>(message.arguments[1]),
+                                    QString::number(value)));
         }
     }
 
@@ -150,6 +164,7 @@ class OscController::Worker final : public QObject {
         if (message.arguments.size() != 2 ||
                 !std::holds_alternative<QString>(message.arguments[0]) ||
                 !std::holds_alternative<QString>(message.arguments[1])) {
+            emitActivity(false, tr("Malformed %1 request").arg(kTriggerAddress));
             warnRateLimited(tr("Dropping malformed OSC control/trigger message"));
             return;
         }
@@ -159,12 +174,19 @@ class OscController::Worker final : public QObject {
                     std::get<QString>(message.arguments[1]))) {
             pProxy->set(1.0);
             pProxy->set(0.0);
+            emitActivity(true,
+                    tr("%1 %2, %3")
+                            .arg(kTriggerAddress,
+                                    std::get<QString>(message.arguments[0]),
+                                    std::get<QString>(message.arguments[1])));
         }
     }
 
     ControlProxy* writeProxy(const QString& group, const QString& key) {
         const ConfigKey configKey(group, key);
         if (!configKey.isValid()) {
+            emitActivity(false,
+                    tr("Rejected control request: empty group or key"));
             warnRateLimited(tr("Dropping OSC message with an empty control group or key"));
             return nullptr;
         }
@@ -178,12 +200,22 @@ class OscController::Worker final : public QObject {
                 ControlFlag::AllowInvalidKey | ControlFlag::NoWarnIfMissing);
         if (!pProxy->valid()) {
             delete pProxy;
+            emitActivity(false,
+                    tr("Rejected control request: unknown control %1, %2")
+                            .arg(group, key));
             warnRateLimited(tr("Dropping OSC message for unknown control %1, %2")
-                                    .arg(group, key));
+                            .arg(group, key));
             return nullptr;
         }
         m_writeProxies.insert(configKey, pProxy);
         return pProxy;
+    }
+
+    void emitActivity(bool accepted, const QString& summary) {
+        emit activity(ActivityEntry{QDateTime::currentDateTime(),
+                ActivityDirection::Inbound,
+                accepted,
+                summary});
     }
 
     void warnRateLimited(const QString& message) {
@@ -253,6 +285,11 @@ OscController::OscController(QObject* pParent)
             &Worker::statusChanged,
             this,
             &OscController::statusChanged,
+            Qt::QueuedConnection);
+    connect(m_pWorker,
+            &Worker::activity,
+            this,
+            &OscController::activity,
             Qt::QueuedConnection);
     m_pWorker->moveToThread(m_pThread.get());
     m_pThread->start(QThread::NormalPriority);

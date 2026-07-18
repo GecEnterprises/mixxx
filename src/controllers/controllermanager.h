@@ -41,6 +41,7 @@ class ControllerManager : public QObject {
     }
     QString getConfiguredMappingFileForDevice(const QString& name) const;
     mixxx::osc::RuntimeStatus getOscStatus() const;
+    QList<mixxx::osc::ActivityEntry> getOscActivityLog() const;
 
     /// Prevent other parts of Mixxx from having to manually connect to our slots
     void setUpDevices() {
@@ -60,6 +61,7 @@ class ControllerManager : public QObject {
     void requestInitialize();
     void mappingApplied(bool applied);
     void oscStatusChanged(const mixxx::osc::RuntimeStatus& status);
+    void oscActivity(const mixxx::osc::ActivityEntry& entry);
     void requestApplyOscConfiguration(const mixxx::osc::Configuration& configuration);
 
   public slots:
@@ -103,6 +105,7 @@ class ControllerManager : public QObject {
     QList<Controller*> m_controllers;
     std::unique_ptr<mixxx::osc::OscController> m_pOscController;
     mixxx::osc::RuntimeStatus m_oscStatus;
+    QList<mixxx::osc::ActivityEntry> m_oscActivityLog;
     /// The single shared background thread that drives the entire ControllerManager,
     /// all ControllerEnumerators, and all Controller instances.
     std::unique_ptr<QThread> m_pThread;

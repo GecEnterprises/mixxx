@@ -105,6 +105,7 @@ ControllerManager::ControllerManager(UserSettingsPointer pConfig)
             "std::shared_ptr<LegacyControllerMapping>");
     qRegisterMetaType<mixxx::osc::Configuration>();
     qRegisterMetaType<mixxx::osc::RuntimeStatus>();
+    qRegisterMetaType<mixxx::osc::ActivityEntry>();
 
     // Create controller mapping paths in the user's home directory.
     QString userMappings = userMappingsPath(m_pConfig);
@@ -174,6 +175,20 @@ void ControllerManager::slotInitialize() {
                 }
                 emit oscStatusChanged(status);
             });
+    connect(m_pOscController.get(),
+            &mixxx::osc::OscController::activity,
+            this,
+            [this](const mixxx::osc::ActivityEntry& entry) {
+                constexpr qsizetype kMaxOscActivityEntries = 500;
+                {
+                    const auto locker = lockMutex(&m_mutex);
+                    m_oscActivityLog.append(entry);
+                    if (m_oscActivityLog.size() > kMaxOscActivityEntries) {
+                        m_oscActivityLog.removeFirst();
+                    }
+                }
+                emit oscActivity(entry);
+            });
     mixxx::osc::Configuration oscConfiguration =
             mixxx::osc::loadConfiguration(m_pConfig);
     if (CmdlineArgs::Instance().getSafeMode()) {
@@ -234,6 +249,11 @@ void ControllerManager::slotShutdown() {
 mixxx::osc::RuntimeStatus ControllerManager::getOscStatus() const {
     const auto locker = lockMutex(&m_mutex);
     return m_oscStatus;
+}
+
+QList<mixxx::osc::ActivityEntry> ControllerManager::getOscActivityLog() const {
+    const auto locker = lockMutex(&m_mutex);
+    return m_oscActivityLog;
 }
 
 void ControllerManager::slotApplyOscConfiguration(

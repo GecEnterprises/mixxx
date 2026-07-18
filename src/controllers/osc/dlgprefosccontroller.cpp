@@ -6,9 +6,10 @@
 #include <QHostAddress>
 #include <QLabel>
 #include <QLineEdit>
+#include <QPlainTextEdit>
 #include <QSpinBox>
+#include <QTextCursor>
 #include <QVBoxLayout>
-
 #include <limits>
 
 #include "controllers/controllermanager.h"
@@ -28,7 +29,8 @@ DlgPrefOscController::DlgPrefOscController(QWidget* pParent,
           m_pFeedbackAddress(new QLineEdit(this)),
           m_pFeedbackPort(new QSpinBox(this)),
           m_pValidation(new QLabel(this)),
-          m_pStatus(new QLabel(this)) {
+          m_pStatus(new QLabel(this)),
+          m_pActivityLog(new QPlainTextEdit(this)) {
     auto* pMainLayout = new QVBoxLayout(this);
     auto* pDescription = new QLabel(
             tr("Accept Open Sound Control messages from external controller "
@@ -58,7 +60,14 @@ DlgPrefOscController::DlgPrefOscController(QWidget* pParent,
     m_pStatus->setWordWrap(true);
     pStatusLayout->addWidget(m_pStatus);
     pMainLayout->addWidget(pStatusGroup);
-    pMainLayout->addStretch();
+
+    auto* pActivityGroup = new QGroupBox(tr("OSC activity (last 500 entries)"), this);
+    auto* pActivityLayout = new QVBoxLayout(pActivityGroup);
+    m_pActivityLog->setReadOnly(true);
+    m_pActivityLog->setLineWrapMode(QPlainTextEdit::NoWrap);
+    m_pActivityLog->setPlaceholderText(tr("No OSC activity received."));
+    pActivityLayout->addWidget(m_pActivityLog);
+    pMainLayout->addWidget(pActivityGroup, 1);
 
     setScrollSafeGuard(m_pListenPort);
     setScrollSafeGuard(m_pFeedbackPort);
@@ -79,6 +88,10 @@ DlgPrefOscController::DlgPrefOscController(QWidget* pParent,
             &ControllerManager::oscStatusChanged,
             this,
             &DlgPrefOscController::updateRuntimeStatus);
+    connect(m_pControllerManager.get(),
+            &ControllerManager::oscActivity,
+            this,
+            &DlgPrefOscController::appendActivity);
 
     slotUpdate();
 }
@@ -92,6 +105,31 @@ bool DlgPrefOscController::okayToClose() const {
 void DlgPrefOscController::slotUpdate() {
     setConfiguration(loadConfiguration(m_pConfig));
     updateRuntimeStatus(m_pControllerManager->getOscStatus());
+    m_pActivityLog->clear();
+    const auto activityLog = m_pControllerManager->getOscActivityLog();
+    for (const ActivityEntry& entry : activityLog) {
+        appendActivity(entry);
+    }
+}
+
+void DlgPrefOscController::appendActivity(const ActivityEntry& entry) {
+    constexpr int kMaxOscActivityEntries = 500;
+    const QString direction = entry.direction == ActivityDirection::Inbound
+            ? tr("IN")
+            : tr("OUT");
+    const QString result = entry.accepted ? tr("OK") : tr("REJECTED");
+    m_pActivityLog->appendPlainText(tr("%1  %2  %3  %4")
+                    .arg(entry.timestamp.toString(
+                                 QStringLiteral("HH:mm:ss.zzz")),
+                            direction,
+                            result,
+                            entry.summary));
+    while (m_pActivityLog->document()->blockCount() > kMaxOscActivityEntries) {
+        QTextCursor cursor(m_pActivityLog->document());
+        cursor.select(QTextCursor::BlockUnderCursor);
+        cursor.removeSelectedText();
+        cursor.deleteChar();
+    }
 }
 
 void DlgPrefOscController::slotApply() {

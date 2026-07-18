@@ -9,6 +9,7 @@ class ControllerManager;
 class QCheckBox;
 class QLabel;
 class QLineEdit;
+class QPlainTextEdit;
 class QSpinBox;
 
 namespace mixxx::osc {
@@ -31,6 +32,7 @@ class DlgPrefOscController final : public DlgPreferencePage {
     void updateEnabledState();
     void updateValidation();
     void updateRuntimeStatus(const mixxx::osc::RuntimeStatus& status);
+    void appendActivity(const mixxx::osc::ActivityEntry& entry);
 
   private:
     Configuration configurationFromUi() const;
@@ -45,6 +47,7 @@ class DlgPrefOscController final : public DlgPreferencePage {
     QSpinBox* m_pFeedbackPort;
     QLabel* m_pValidation;
     QLabel* m_pStatus;
+    QPlainTextEdit* m_pActivityLog;
 };
 
 } // namespace mixxx::osc

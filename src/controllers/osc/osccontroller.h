@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QDateTime>
 #include <QObject>
 #include <QString>
 #include <memory>
@@ -33,6 +34,20 @@ struct RuntimeStatus {
     bool operator==(const RuntimeStatus&) const = default;
 };
 
+enum class ActivityDirection {
+    Inbound,
+    Outbound,
+};
+
+struct ActivityEntry {
+    QDateTime timestamp;
+    ActivityDirection direction{ActivityDirection::Inbound};
+    bool accepted{false};
+    QString summary;
+
+    bool operator==(const ActivityEntry&) const = default;
+};
+
 Configuration loadConfiguration(const UserSettingsPointer& pConfig);
 void saveConfiguration(
         const UserSettingsPointer& pConfig, const Configuration& configuration);
@@ -47,6 +62,7 @@ class OscController final : public QObject {
 
   signals:
     void statusChanged(const mixxx::osc::RuntimeStatus& status);
+    void activity(const mixxx::osc::ActivityEntry& entry);
 
   private:
     class Worker;
@@ -59,3 +75,4 @@ class OscController final : public QObject {
 
 Q_DECLARE_METATYPE(mixxx::osc::Configuration)
 Q_DECLARE_METATYPE(mixxx::osc::RuntimeStatus)
+Q_DECLARE_METATYPE(mixxx::osc::ActivityEntry)
