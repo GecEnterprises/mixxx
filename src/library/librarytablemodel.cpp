@@ -12,6 +12,10 @@ LibraryTableModel::LibraryTableModel(QObject* parent,
         TrackCollectionManager* pTrackCollectionManager,
         const char* settingsNamespace)
         : BaseSqlTableModel(parent, pTrackCollectionManager, settingsNamespace) {
+    connect(pTrackCollectionManager,
+            &TrackCollectionManager::tidalDecksLoadCodeIndexChanged,
+            this,
+            &LibraryTableModel::select);
     setTableModel();
 }
 
@@ -24,6 +28,7 @@ void LibraryTableModel::setTableModel() {
     QStringList columns;
     columns << "library." + LIBRARYTABLE_ID
             << "'' AS " + LIBRARYTABLE_PREVIEW
+            << "'' AS " + LIBRARYTABLE_TIDALDECKS_LOADCODE
             // For sorting the cover art column we give LIBRARYTABLE_COVERART
             // the same value as the cover digest.
             << LIBRARYTABLE_COVERART_DIGEST + " AS " + LIBRARYTABLE_COVERART;
@@ -43,6 +48,7 @@ void LibraryTableModel::setTableModel() {
     QStringList tableColumns;
     tableColumns << LIBRARYTABLE_ID;
     tableColumns << LIBRARYTABLE_PREVIEW;
+    tableColumns << LIBRARYTABLE_TIDALDECKS_LOADCODE;
     tableColumns << LIBRARYTABLE_COVERART;
     setTable(tableName,
             LIBRARYTABLE_ID,

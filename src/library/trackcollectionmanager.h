@@ -6,6 +6,7 @@
 #include <memory>
 
 #include "library/dao/directorydao.h"
+#include "library/tidaldeckloadcodeindex.h"
 #include "preferences/usersettings.h"
 #include "track/globaltrackcache.h"
 #include "util/db/dbconnectionpool.h"
@@ -41,6 +42,11 @@ class TrackCollectionManager: public QObject,
     TrackCollection* internalCollection() const {
         DEBUG_ASSERT_QOBJECT_THREAD_AFFINITY(this);
         return m_pInternalCollection;
+    }
+
+    const mixxx::tidaldecks::LoadCodeIndex& tidalDecksLoadCodeIndex() const {
+        DEBUG_ASSERT_QOBJECT_THREAD_AFFINITY(this);
+        return m_tidalDecksLoadCodeIndex;
     }
 
     const QList<ExternalTrackCollection*>& externalCollections() const {
@@ -102,12 +108,15 @@ class TrackCollectionManager: public QObject,
     void libraryScanStarted();
     void libraryScanFinished();
     void libraryScanSummary(const LibraryScanResultSummary& result);
+    void tidalDecksLoadCodeIndexChanged();
 
   public slots:
     void startLibraryScan();
     void stopLibraryScan();
 
   private:
+    void scheduleTidalDecksLoadCodeIndexRebuild();
+    void rebuildTidalDecksLoadCodeIndex();
     void afterTrackAdded(const TrackPointer& pTrack) const;
     void afterTracksUpdated(const QSet<TrackId>& updatedTrackIds) const;
     void afterTracksRelocated(const QList<RelocatedTrack>& relocatedTracks) const;
@@ -130,6 +139,9 @@ class TrackCollectionManager: public QObject,
     const UserSettingsPointer m_pConfig;
 
     const parented_ptr<TrackCollection> m_pInternalCollection;
+
+    mixxx::tidaldecks::LoadCodeIndex m_tidalDecksLoadCodeIndex;
+    bool m_tidalDecksLoadCodeRebuildScheduled{false};
 
     QList<ExternalTrackCollection*> m_externalCollections;
 

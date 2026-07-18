@@ -5,6 +5,7 @@
 #include "library/externaltrackcollection.h"
 #include "library/library_decl.h"
 #include "library/library_prefs.h"
+#include "library/queryutil.h"
 #include "library/scanner/libraryscanner.h"
 #include "library/trackcollection.h"
 #include "moc_trackcollectionmanager.cpp"
@@ -54,6 +55,20 @@ TrackCollectionManager::TrackCollectionManager(
     }
 
     m_pInternalCollection->connectDatabase(dbConnection);
+
+    connect(m_pInternalCollection,
+            &TrackCollection::tracksAdded,
+            this,
+            &TrackCollectionManager::scheduleTidalDecksLoadCodeIndexRebuild);
+    connect(m_pInternalCollection,
+            &TrackCollection::tracksChanged,
+            this,
+            &TrackCollectionManager::scheduleTidalDecksLoadCodeIndexRebuild);
+    connect(m_pInternalCollection,
+            &TrackCollection::tracksRemoved,
+            this,
+            &TrackCollectionManager::scheduleTidalDecksLoadCodeIndexRebuild);
+    rebuildTidalDecksLoadCodeIndex();
 
     if (deleteTrackForTestingFn) {
         kLogger.info() << "External collections are disabled in test mode";
@@ -170,6 +185,44 @@ TrackCollectionManager::~TrackCollectionManager() {
     m_pInternalCollection->disconnectDatabase();
 
     GlobalTrackCache::destroyInstance();
+}
+
+void TrackCollectionManager::scheduleTidalDecksLoadCodeIndexRebuild() {
+    // Coalesce bursts from metadata edits and library scans into one rebuild
+    // in this object's (library/UI) thread.
+    if (m_tidalDecksLoadCodeRebuildScheduled) {
+        return;
+    }
+    m_tidalDecksLoadCodeRebuildScheduled = true;
+    QMetaObject::invokeMethod(
+            this,
+            &TrackCollectionManager::rebuildTidalDecksLoadCodeIndex,
+            Qt::QueuedConnection);
+}
+
+void TrackCollectionManager::rebuildTidalDecksLoadCodeIndex() {
+    DEBUG_ASSERT_QOBJECT_THREAD_AFFINITY(this);
+    m_tidalDecksLoadCodeRebuildScheduled = false;
+
+    QSqlQuery query(m_pInternalCollection->database());
+    query.setForwardOnly(true);
+    if (!query.exec(QStringLiteral(
+                "SELECT library.id, library.title FROM library "
+                "INNER JOIN track_locations ON library.location = track_locations.id "
+                "WHERE library.mixxx_deleted = 0 AND track_locations.fs_deleted = 0"))) {
+        LOG_FAILED_QUERY(query);
+        return;
+    }
+
+    QList<mixxx::tidaldecks::LoadCodeTrack> tracks;
+    while (query.next()) {
+        tracks.push_back({TrackId(query.value(0)), query.value(1).toString()});
+    }
+    if (!m_tidalDecksLoadCodeIndex.rebuild(std::move(tracks))) {
+        kLogger.warning() << "Failed to rebuild the TidalDecks Load Code index";
+        return;
+    }
+    emit tidalDecksLoadCodeIndexChanged();
 }
 
 void TrackCollectionManager::startLibraryAutoScan() {

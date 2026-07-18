@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QHash>
+#include <optional>
 
 #include "library/basetrackcache.h"
 #include "library/dao/trackdao.h"
@@ -178,6 +179,7 @@ class BaseSqlTableModel : public BaseTrackTableModel {
     QString m_currentSearchFilter;
     QVector<QHash<int, QVariant>> m_headerInfo;
     QString m_trackSourceOrderBy;
+    std::optional<Qt::SortOrder> m_tidalDecksLoadCodeSortOrder;
 
     DISALLOW_COPY_AND_ASSIGN(BaseSqlTableModel);
 };

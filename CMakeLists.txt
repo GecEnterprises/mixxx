@@ -1441,6 +1441,7 @@ add_library(
   src/library/library_prefs.cpp
   src/library/library.cpp
   src/library/librarycontrol.cpp
+  src/library/tidaldeckloadcodeindex.cpp
   src/library/libraryfeature.cpp
   src/library/librarytablemodel.cpp
   src/library/missing_hidden/dlghidden.cpp
@@ -2921,6 +2922,7 @@ if(BUILD_TESTING)
     src/test/learningutilstest.cpp
     src/test/libraryscannertest.cpp
     src/test/librarytest.cpp
+    src/test/loadcodeindex_test.cpp
     src/test/looping_control_test.cpp
     src/test/main.cpp
     src/test/mathutiltest.cpp

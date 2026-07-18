@@ -126,6 +126,9 @@ void BaseSqlTableModel::initSortColumnMapping() {
             TrackModel::SortColumnId::Preview)] =
             fieldIndex(ColumnCache::COLUMN_LIBRARYTABLE_PREVIEW);
     m_columnIndexBySortColumnId[static_cast<int>(
+            TrackModel::SortColumnId::TidalDecksLoadCode)] =
+            fieldIndex(ColumnCache::COLUMN_LIBRARYTABLE_TIDALDECKS_LOADCODE);
+    m_columnIndexBySortColumnId[static_cast<int>(
             TrackModel::SortColumnId::Color)] =
             fieldIndex(ColumnCache::COLUMN_LIBRARYTABLE_COLOR);
     m_columnIndexBySortColumnId[static_cast<int>(
@@ -305,6 +308,34 @@ void BaseSqlTableModel::select() {
                 rowInfo.row = m_trackSortOrder.contains(rowInfo.trackId) ? 0 : -1;
             } else {
                 rowInfo.row = m_trackSortOrder.value(rowInfo.trackId, -1);
+            }
+        }
+    }
+
+    if (m_tidalDecksLoadCodeSortOrder) {
+        const auto& index = m_pTrackCollectionManager->tidalDecksLoadCodeIndex();
+        const Qt::SortOrder order = *m_tidalDecksLoadCodeSortOrder;
+        std::stable_sort(rowInfos.begin(), rowInfos.end(), [&index, order](
+                                                                  const RowInfo& lhs,
+                                                                  const RowInfo& rhs) {
+            if (lhs.row == -1) {
+                return false;
+            }
+            if (rhs.row == -1) {
+                return true;
+            }
+            const int comparison = QString::compare(index.codeForTrack(lhs.trackId),
+                    index.codeForTrack(rhs.trackId),
+                    Qt::CaseSensitive);
+            if (comparison == 0) {
+                return lhs.trackId < rhs.trackId;
+            }
+            return order == Qt::AscendingOrder ? comparison < 0 : comparison > 0;
+        });
+        int row = 0;
+        for (auto& rowInfo : rowInfos) {
+            if (rowInfo.row != -1) {
+                rowInfo.row = row++;
             }
         }
     }
@@ -523,12 +554,16 @@ void BaseSqlTableModel::setSort(int column, Qt::SortOrder order) {
     // reset the old order by clauses
     m_trackSourceOrderBy.clear();
     m_tableOrderBy.clear();
+    m_tidalDecksLoadCodeSortOrder.reset();
 
     if (column > 0 && column < m_tableColumns.size()) {
         // Table sorting, no history
         if (column == fieldIndex(ColumnCache::COLUMN_LIBRARYTABLE_PREVIEW)) {
             // Random sort easter egg
             m_tableOrderBy = "ORDER BY RANDOM()";
+        } else if (column ==
+                fieldIndex(ColumnCache::COLUMN_LIBRARYTABLE_TIDALDECKS_LOADCODE)) {
+            m_tidalDecksLoadCodeSortOrder = order;
         } else {
             m_tableOrderBy = "ORDER BY ";
             QString field = m_tableColumns[column];
@@ -666,6 +701,11 @@ QVariant BaseSqlTableModel::rawValue(
         // current preview deck track.
         if (column == fieldIndex(ColumnCache::COLUMN_LIBRARYTABLE_PREVIEW)) {
             return previewDeckTrackId() == trackId;
+        }
+        if (column == fieldIndex(
+                              ColumnCache::COLUMN_LIBRARYTABLE_TIDALDECKS_LOADCODE)) {
+            return m_pTrackCollectionManager->tidalDecksLoadCodeIndex().codeForTrack(
+                    trackId);
         }
 
         const QVector<QVariant>& columnValues = rowInfo.columnValues;
