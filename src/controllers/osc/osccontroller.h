@@ -6,6 +6,7 @@
 #include <memory>
 
 #include "preferences/usersettings.h"
+#include "controllers/tidaldecks/tidaldeckrequest.h"
 
 class QThread;
 
@@ -63,6 +64,7 @@ class OscController final : public QObject {
   signals:
     void statusChanged(const mixxx::osc::RuntimeStatus& status);
     void activity(const mixxx::osc::ActivityEntry& entry);
+    void tidalDecksDeckRequest(const mixxx::tidaldecks::DeckRequest& request);
 
   private:
     class Worker;

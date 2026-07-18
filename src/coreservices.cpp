@@ -13,6 +13,7 @@
 #endif
 #include "control/controlindicatortimer.h"
 #include "controllers/controllermanager.h"
+#include "controllers/tidaldecks/tidaldeckadapter.h"
 #include "controllers/keyboard/keyboardeventfilter.h"
 #include "controllers/scripting/controllerscriptenginebase.h"
 #include "database/mixxxdb.h"
@@ -718,6 +719,10 @@ void CoreServices::initialize(QApplication* pApp) {
     // (long)
     qDebug() << "Creating ControllerManager";
     m_pControllerManager = std::make_shared<ControllerManager>(pConfig);
+    m_pTidalDecksAdapter = std::make_unique<mixxx::tidaldecks::Adapter>(this,
+            m_pControllerManager,
+            m_pTrackCollectionManager.get(),
+            m_pPlayerManager.get());
 
     // Scan the library for new files and directories
     bool rescan = m_cmdlineArgs.getRescanLibrary() ||
@@ -931,6 +936,7 @@ void CoreServices::finalize() {
 
     // ControllerManager depends on Config
     qDebug() << t.elapsed(false).debugMillisWithUnit() << "deleting ControllerManager";
+    m_pTidalDecksAdapter.reset();
     CLEAR_AND_CHECK_DELETED(m_pControllerManager);
 
 #ifdef __VINYLCONTROL__

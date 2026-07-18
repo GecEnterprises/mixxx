@@ -42,6 +42,7 @@ class ControllerManager : public QObject {
     QString getConfiguredMappingFileForDevice(const QString& name) const;
     mixxx::osc::RuntimeStatus getOscStatus() const;
     QList<mixxx::osc::ActivityEntry> getOscActivityLog() const;
+    void reportOscActivity(const mixxx::osc::ActivityEntry& entry);
 
     /// Prevent other parts of Mixxx from having to manually connect to our slots
     void setUpDevices() {
@@ -63,6 +64,7 @@ class ControllerManager : public QObject {
     void oscStatusChanged(const mixxx::osc::RuntimeStatus& status);
     void oscActivity(const mixxx::osc::ActivityEntry& entry);
     void requestApplyOscConfiguration(const mixxx::osc::Configuration& configuration);
+    void tidalDecksDeckRequest(const mixxx::tidaldecks::DeckRequest& request);
 
   public slots:
     void slotApplyMapping(Controller* pController,
@@ -81,6 +83,7 @@ class ControllerManager : public QObject {
     /// Calls poll() on all devices that have isPolling() true.
     void slotPollDevices();
     void slotApplyOscConfiguration(const mixxx::osc::Configuration& configuration);
+    void recordOscActivity(const mixxx::osc::ActivityEntry& entry);
 
   private:
     void updateControllerList();

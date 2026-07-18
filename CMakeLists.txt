@@ -1244,6 +1244,8 @@ add_library(
   src/controllers/osc/oscmessage.cpp
   src/controllers/osc/osccontroller.cpp
   src/controllers/osc/dlgprefosccontroller.cpp
+  src/controllers/tidaldecks/tidaldeckadapter.cpp
+  src/controllers/tidaldecks/tidaldeckrequest.cpp
   src/controllers/scripting/colormapper.cpp
   src/controllers/scripting/colormapperjsproxy.cpp
   src/controllers/scripting/controllerscriptenginebase.cpp
@@ -2923,6 +2925,7 @@ if(BUILD_TESTING)
     src/test/libraryscannertest.cpp
     src/test/librarytest.cpp
     src/test/loadcodeindex_test.cpp
+    src/test/tidaldeckrequest_test.cpp
     src/test/looping_control_test.cpp
     src/test/main.cpp
     src/test/mathutiltest.cpp

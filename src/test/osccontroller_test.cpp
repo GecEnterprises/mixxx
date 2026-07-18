@@ -26,6 +26,7 @@ class OscControllerTest : public MixxxTest {
     void SetUp() override {
         qRegisterMetaType<RuntimeStatus>();
         qRegisterMetaType<ActivityEntry>();
+        qRegisterMetaType<mixxx::tidaldecks::DeckRequest>();
     }
 
     Configuration startController(OscController* pController) {
@@ -201,6 +202,34 @@ TEST_F(OscControllerTest, TriggerPulsesExistingControl) {
     QTRY_COMPARE_WITH_TIMEOUT(values.size(), 2, 1000);
     EXPECT_EQ(values, (QList<double>{1.0, 0.0}));
     EXPECT_EQ(control.get(), 0.0);
+}
+
+TEST_F(OscControllerTest, DispatchesTidalDecksRequest) {
+    OscController controller;
+    QSignalSpy requestSpy(&controller, &OscController::tidalDecksDeckRequest);
+    const Configuration configuration = startController(&controller);
+
+    send(configuration,
+            Message{QStringLiteral("/mixxx/tidal-decks/v1/deck/apply"),
+                    {qint32{1},
+                            QStringLiteral("funstu"),
+                            0.5F,
+                            qint32{1},
+                            qint32{2}}});
+
+    ASSERT_TRUE(requestSpy.wait());
+    const auto request = requestSpy.takeFirst()
+                                 .first()
+                                 .value<mixxx::tidaldecks::DeckRequest>();
+    EXPECT_EQ(request.deckNumber, 1);
+    ASSERT_TRUE(request.loadCode);
+    EXPECT_EQ(*request.loadCode, QStringLiteral("funstu"));
+    ASSERT_TRUE(request.volume);
+    EXPECT_FLOAT_EQ(*request.volume, 0.5F);
+    ASSERT_TRUE(request.transport);
+    EXPECT_EQ(*request.transport, mixxx::tidaldecks::Transport::Play);
+    ASSERT_TRUE(request.hotcue);
+    EXPECT_EQ(*request.hotcue, 2);
 }
 
 TEST_F(OscControllerTest, InvalidSetMessagesAreDropped) {

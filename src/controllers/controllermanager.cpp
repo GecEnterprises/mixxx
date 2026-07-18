@@ -106,6 +106,7 @@ ControllerManager::ControllerManager(UserSettingsPointer pConfig)
     qRegisterMetaType<mixxx::osc::Configuration>();
     qRegisterMetaType<mixxx::osc::RuntimeStatus>();
     qRegisterMetaType<mixxx::osc::ActivityEntry>();
+    qRegisterMetaType<mixxx::tidaldecks::DeckRequest>();
 
     // Create controller mapping paths in the user's home directory.
     QString userMappings = userMappingsPath(m_pConfig);
@@ -179,16 +180,12 @@ void ControllerManager::slotInitialize() {
             &mixxx::osc::OscController::activity,
             this,
             [this](const mixxx::osc::ActivityEntry& entry) {
-                constexpr qsizetype kMaxOscActivityEntries = 500;
-                {
-                    const auto locker = lockMutex(&m_mutex);
-                    m_oscActivityLog.append(entry);
-                    if (m_oscActivityLog.size() > kMaxOscActivityEntries) {
-                        m_oscActivityLog.removeFirst();
-                    }
-                }
-                emit oscActivity(entry);
+                recordOscActivity(entry);
             });
+    connect(m_pOscController.get(),
+            &mixxx::osc::OscController::tidalDecksDeckRequest,
+            this,
+            &ControllerManager::tidalDecksDeckRequest);
     mixxx::osc::Configuration oscConfiguration =
             mixxx::osc::loadConfiguration(m_pConfig);
     if (CmdlineArgs::Instance().getSafeMode()) {
@@ -254,6 +251,30 @@ mixxx::osc::RuntimeStatus ControllerManager::getOscStatus() const {
 QList<mixxx::osc::ActivityEntry> ControllerManager::getOscActivityLog() const {
     const auto locker = lockMutex(&m_mutex);
     return m_oscActivityLog;
+}
+
+void ControllerManager::reportOscActivity(
+        const mixxx::osc::ActivityEntry& entry) {
+    QMetaObject::invokeMethod(
+            this,
+            [this, entry]() {
+                recordOscActivity(entry);
+            },
+            Qt::QueuedConnection);
+}
+
+void ControllerManager::recordOscActivity(
+        const mixxx::osc::ActivityEntry& entry) {
+    DEBUG_ASSERT_THIS_QOBJECT_THREAD_AFFINITY();
+    constexpr qsizetype kMaxOscActivityEntries = 500;
+    {
+        const auto locker = lockMutex(&m_mutex);
+        m_oscActivityLog.append(entry);
+        if (m_oscActivityLog.size() > kMaxOscActivityEntries) {
+            m_oscActivityLog.removeFirst();
+        }
+    }
+    emit oscActivity(entry);
 }
 
 void ControllerManager::slotApplyOscConfiguration(

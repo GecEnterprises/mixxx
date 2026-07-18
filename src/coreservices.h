@@ -26,6 +26,10 @@ struct LibraryScanResultSummary;
 
 namespace mixxx {
 
+namespace tidaldecks {
+class Adapter;
+}
+
 class ControlIndicatorTimer;
 class DbConnectionPool;
 class ScreensaverManager;
@@ -130,6 +134,7 @@ class CoreServices : public QObject {
     std::shared_ptr<BroadcastManager> m_pBroadcastManager;
 #endif
     std::shared_ptr<ControllerManager> m_pControllerManager;
+    std::unique_ptr<mixxx::tidaldecks::Adapter> m_pTidalDecksAdapter;
 
     std::shared_ptr<VinylControlManager> m_pVCManager;
 

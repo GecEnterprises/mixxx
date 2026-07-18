@@ -25,6 +25,8 @@ const QString kFeedbackAddressKey = QStringLiteral("FeedbackAddress");
 const QString kFeedbackPortKey = QStringLiteral("FeedbackPort");
 const QString kSetAddress = QStringLiteral("/mixxx/v1/control/set");
 const QString kTriggerAddress = QStringLiteral("/mixxx/v1/control/trigger");
+const QString kTidalDecksApplyAddress =
+        QStringLiteral("/mixxx/tidal-decks/v1/deck/apply");
 
 Q_LOGGING_CATEGORY(kOscControllerLog, "controllers.osc")
 
@@ -96,6 +98,7 @@ class OscController::Worker final : public QObject {
   signals:
     void statusChanged(const mixxx::osc::RuntimeStatus& status);
     void activity(const mixxx::osc::ActivityEntry& entry);
+    void tidalDecksDeckRequest(const mixxx::tidaldecks::DeckRequest& request);
 
   private slots:
     void readPendingDatagrams() {
@@ -129,12 +132,36 @@ class OscController::Worker final : public QObject {
             dispatchSet(message);
         } else if (message.address == kTriggerAddress) {
             dispatchTrigger(message);
+        } else if (message.address == kTidalDecksApplyAddress) {
+            dispatchTidalDecksApply(message);
         } else {
             emitActivity(false,
                     tr("Unsupported request %1").arg(message.address));
             qCDebug(kOscControllerLog)
                     << "Dropping unsupported OSC address" << message.address;
         }
+    }
+
+    void dispatchTidalDecksApply(const Message& message) {
+        QString error;
+        const auto request =
+                mixxx::tidaldecks::DeckRequest::fromOscMessage(message, &error);
+        if (!request) {
+            emitActivity(false,
+                    tr("Malformed %1 request: %2")
+                            .arg(kTidalDecksApplyAddress, error));
+            warnRateLimited(
+                    tr("Dropping malformed TidalDecks deck/apply message: %1")
+                            .arg(error));
+            return;
+        }
+        emit tidalDecksDeckRequest(*request);
+        emitActivity(true,
+                tr("%1 deck %2, Load Code %3")
+                        .arg(kTidalDecksApplyAddress)
+                        .arg(request->deckNumber)
+                        .arg(request->loadCode.value_or(
+                                tr("unchanged"))));
     }
 
     void dispatchSet(const Message& message) {
@@ -293,6 +320,11 @@ OscController::OscController(QObject* pParent)
             &Worker::statusChanged,
             this,
             &OscController::statusChanged,
+            Qt::QueuedConnection);
+    connect(m_pWorker,
+            &Worker::tidalDecksDeckRequest,
+            this,
+            &OscController::tidalDecksDeckRequest,
             Qt::QueuedConnection);
     connect(m_pWorker,
             &Worker::activity,
