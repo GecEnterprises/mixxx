@@ -29,6 +29,28 @@ mixxx::osc::Message validMessage() {
                     QStringLiteral("loop.exit"),
                     qint32{1},
                     QStringLiteral("loop.recall"),
+                    qint32{1},
+                    QStringLiteral("tempo.speed"),
+                    1.05F,
+                    QStringLiteral("sync.mode"),
+                    qint32{2},
+                    QStringLiteral("sync.beat"),
+                    qint32{1},
+                    QStringLiteral("sync.phase"),
+                    qint32{1},
+                    QStringLiteral("sync.tempo"),
+                    qint32{1},
+                    QStringLiteral("eq.low"),
+                    0.2F,
+                    QStringLiteral("eq.mid"),
+                    0.5F,
+                    QStringLiteral("eq.high"),
+                    0.8F,
+                    QStringLiteral("eq.low.kill"),
+                    qint32{1},
+                    QStringLiteral("eq.mid.kill"),
+                    qint32{0},
+                    QStringLiteral("eq.high.kill"),
                     qint32{1}}};
 }
 
@@ -46,7 +68,7 @@ TEST(TidalDeckRequestTest, ParsesValidRequest) {
     EXPECT_FLOAT_EQ(*request->volume, 0.5F);
     ASSERT_TRUE(request->transport);
     EXPECT_EQ(*request->transport, mixxx::tidaldecks::Transport::Play);
-    ASSERT_EQ(request->actions.size(), 5);
+    ASSERT_EQ(request->actions.size(), 8);
     EXPECT_EQ(request->actions[0], (mixxx::tidaldecks::DeckAction{mixxx::tidaldecks::DeckActionType::HotcueGoto, 2}));
     EXPECT_EQ(request->actions[1].type,
             mixxx::tidaldecks::DeckActionType::BeatJump);
@@ -57,8 +79,24 @@ TEST(TidalDeckRequestTest, ParsesValidRequest) {
             mixxx::tidaldecks::DeckActionType::LoopExit);
     EXPECT_EQ(request->actions[4].type,
             mixxx::tidaldecks::DeckActionType::LoopRecall);
+    EXPECT_EQ(request->actions[5].type,
+            mixxx::tidaldecks::DeckActionType::BeatSync);
+    EXPECT_EQ(request->actions[6].type,
+            mixxx::tidaldecks::DeckActionType::PhaseSync);
+    EXPECT_EQ(request->actions[7].type,
+            mixxx::tidaldecks::DeckActionType::TempoSync);
     EXPECT_EQ(request->loopBeats, 4.0F);
     EXPECT_EQ(request->loopEnabled, true);
+    EXPECT_EQ(request->tempo,
+            (mixxx::tidaldecks::TempoSetting{
+                    mixxx::tidaldecks::TempoType::Speed, 1.05F}));
+    EXPECT_EQ(request->sync, mixxx::tidaldecks::SyncSetting::Leader);
+    EXPECT_EQ(request->lowEq, 0.2F);
+    EXPECT_EQ(request->midEq, 0.5F);
+    EXPECT_EQ(request->highEq, 0.8F);
+    EXPECT_EQ(request->lowKill, true);
+    EXPECT_EQ(request->midKill, false);
+    EXPECT_EQ(request->highKill, true);
 }
 
 TEST(TidalDeckRequestTest, ParsesPauseAndStop) {
@@ -161,11 +199,20 @@ TEST(TidalDeckAdapterTest, MergesPartialRequestIntoPendingPlan) {
     DeckRequest patch;
     patch.deckNumber = 1;
     patch.actions.append({mixxx::tidaldecks::DeckActionType::HotcueGoto, 2});
+    patch.tempo = mixxx::tidaldecks::TempoSetting{
+            mixxx::tidaldecks::TempoType::Bpm, 128.0F};
+    patch.sync = mixxx::tidaldecks::SyncSetting::On;
+    patch.lowEq = 0.25F;
+    patch.highKill = false;
 
     const DeckRequest merged =
             mixxx::tidaldecks::detail::mergeRequests(pending, patch);
     EXPECT_EQ(merged.loadCode, pending.loadCode);
     EXPECT_EQ(merged.transport, pending.transport);
     EXPECT_EQ(merged.actions, patch.actions);
+    EXPECT_EQ(merged.tempo, patch.tempo);
+    EXPECT_EQ(merged.sync, patch.sync);
+    EXPECT_EQ(merged.lowEq, patch.lowEq);
+    EXPECT_EQ(merged.highKill, patch.highKill);
     EXPECT_FALSE(merged.volume);
 }

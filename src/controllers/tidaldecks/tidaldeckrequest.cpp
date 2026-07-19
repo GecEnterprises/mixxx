@@ -101,11 +101,65 @@ std::optional<DeckRequest> DeckRequest::fromOscMessage(
                 return std::nullopt;
             }
             request.actions.append(DeckAction{DeckActionType::BeatJump, beats});
+        } else if ((name == QStringLiteral("tempo.bpm") ||
+                           name == QStringLiteral("tempo.speed")) &&
+                std::holds_alternative<float>(value)) {
+            const float tempo = std::get<float>(value);
+            const bool bpm = name == QStringLiteral("tempo.bpm");
+            if (!std::isfinite(tempo) || (bpm ? tempo < 1.0F || tempo > 200.0F : tempo < 0.01F || tempo > 4.0F)) {
+                setError(pError, QStringLiteral("invalid tempo value"));
+                return std::nullopt;
+            }
+            request.tempo = TempoSetting{bpm ? TempoType::Bpm : TempoType::Speed, tempo};
+        } else if (name == QStringLiteral("sync.mode") &&
+                std::holds_alternative<qint32>(value)) {
+            const qint32 mode = std::get<qint32>(value);
+            if (mode < 0 || mode > 2) {
+                setError(pError, QStringLiteral("invalid sync mode"));
+                return std::nullopt;
+            }
+            request.sync = static_cast<SyncSetting>(mode);
+        } else if ((name == QStringLiteral("eq.low") ||
+                           name == QStringLiteral("eq.mid") ||
+                           name == QStringLiteral("eq.high")) &&
+                std::holds_alternative<float>(value)) {
+            const float parameter = std::get<float>(value);
+            if (!std::isfinite(parameter) || parameter < 0.0F || parameter > 1.0F) {
+                setError(pError, QStringLiteral("EQ parameter must be between 0 and 1"));
+                return std::nullopt;
+            }
+            if (name == QStringLiteral("eq.low"))
+                request.lowEq = parameter;
+            else if (name == QStringLiteral("eq.mid"))
+                request.midEq = parameter;
+            else
+                request.highEq = parameter;
+        } else if ((name == QStringLiteral("eq.low.kill") ||
+                           name == QStringLiteral("eq.mid.kill") ||
+                           name == QStringLiteral("eq.high.kill")) &&
+                std::holds_alternative<qint32>(value)) {
+            const qint32 enabled = std::get<qint32>(value);
+            if (enabled != 0 && enabled != 1) {
+                setError(pError, QStringLiteral("EQ kill must be 0 or 1"));
+                return std::nullopt;
+            }
+            if (name == QStringLiteral("eq.low.kill"))
+                request.lowKill = enabled == 1;
+            else if (name == QStringLiteral("eq.mid.kill"))
+                request.midKill = enabled == 1;
+            else
+                request.highKill = enabled == 1;
         } else if (std::holds_alternative<qint32>(value)) {
             const int actionValue = std::get<qint32>(value);
             std::optional<DeckActionType> type;
             if (name == QStringLiteral("hotcue.goto"))
                 type = DeckActionType::HotcueGoto;
+            else if (name == QStringLiteral("sync.beat"))
+                type = DeckActionType::BeatSync;
+            else if (name == QStringLiteral("sync.phase"))
+                type = DeckActionType::PhaseSync;
+            else if (name == QStringLiteral("sync.tempo"))
+                type = DeckActionType::TempoSync;
             else if (name == QStringLiteral("loop.in"))
                 type = DeckActionType::LoopIn;
             else if (name == QStringLiteral("loop.out"))

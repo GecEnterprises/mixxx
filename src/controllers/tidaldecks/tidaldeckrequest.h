@@ -18,6 +18,9 @@ enum class Transport : qint32 {
 enum class DeckActionType {
     HotcueGoto,
     BeatJump,
+    BeatSync,
+    PhaseSync,
+    TempoSync,
     LoopIn,
     LoopOut,
     LoopExit,
@@ -25,6 +28,23 @@ enum class DeckActionType {
     Reloop,
     LoopHalve,
     LoopDouble,
+};
+
+enum class TempoType {
+    Bpm,
+    Speed,
+};
+
+struct TempoSetting {
+    TempoType type;
+    float value;
+    bool operator==(const TempoSetting&) const = default;
+};
+
+enum class SyncSetting : qint32 {
+    Off = 0,
+    On = 1,
+    Leader = 2,
 };
 
 struct DeckAction {
@@ -41,6 +61,14 @@ struct DeckRequest {
     std::optional<Transport> transport;
     std::optional<bool> loopEnabled;
     std::optional<float> loopBeats;
+    std::optional<TempoSetting> tempo;
+    std::optional<SyncSetting> sync;
+    std::optional<float> lowEq;
+    std::optional<float> midEq;
+    std::optional<float> highEq;
+    std::optional<bool> lowKill;
+    std::optional<bool> midKill;
+    std::optional<bool> highKill;
     QList<DeckAction> actions;
 
     bool operator==(const DeckRequest&) const = default;

@@ -42,6 +42,24 @@ DeckRequest mergeRequests(DeckRequest base, const DeckRequest& patch) {
     if (patch.loopBeats) {
         base.loopBeats = patch.loopBeats;
     }
+    if (patch.tempo) {
+        base.tempo = patch.tempo;
+    }
+    if (patch.sync) {
+        base.sync = patch.sync;
+    }
+    if (patch.lowEq)
+        base.lowEq = patch.lowEq;
+    if (patch.midEq)
+        base.midEq = patch.midEq;
+    if (patch.highEq)
+        base.highEq = patch.highEq;
+    if (patch.lowKill)
+        base.lowKill = patch.lowKill;
+    if (patch.midKill)
+        base.midKill = patch.midKill;
+    if (patch.highKill)
+        base.highKill = patch.highKill;
     base.actions.append(patch.actions);
     return base;
 }
@@ -192,6 +210,54 @@ void Adapter::applyControls(int deckNumber, const DeckRequest& request) {
             loopEnabled.set(*request.loopEnabled ? 1.0 : 0.0);
         }
     }
+    if (request.tempo) {
+        const QString key = request.tempo->type == TempoType::Bpm
+                ? QStringLiteral("bpm")
+                : QStringLiteral("rate_ratio");
+        ControlProxy tempo(group, key, this);
+        if (tempo.get() != request.tempo->value) {
+            tempo.set(request.tempo->value);
+        }
+    }
+    if (request.sync) {
+        if (*request.sync == SyncSetting::Leader) {
+            ControlProxy leader(group, QStringLiteral("sync_leader"), this);
+            if (!leader.toBool()) {
+                leader.set(1.0);
+            }
+        } else {
+            const bool enabled = *request.sync == SyncSetting::On;
+            ControlProxy syncEnabled(group, QStringLiteral("sync_enabled"), this);
+            if (syncEnabled.toBool() != enabled) {
+                syncEnabled.set(enabled ? 1.0 : 0.0);
+            }
+        }
+    }
+    const auto applyEq = [this, &group](const QString& key, const std::optional<float>& value) {
+        if (!value) {
+            return;
+        }
+        ControlProxy control(group, key, this);
+        if (control.getParameter() != *value) {
+            control.setParameter(*value);
+        }
+    };
+    applyEq(QStringLiteral("filterLow"), request.lowEq);
+    applyEq(QStringLiteral("filterMid"), request.midEq);
+    applyEq(QStringLiteral("filterHigh"), request.highEq);
+
+    const auto applyKill = [this, &group](const QString& key, const std::optional<bool>& value) {
+        if (!value) {
+            return;
+        }
+        ControlProxy control(group, key, this);
+        if (control.toBool() != *value) {
+            control.set(*value ? 1.0 : 0.0);
+        }
+    };
+    applyKill(QStringLiteral("filterLowKill"), request.lowKill);
+    applyKill(QStringLiteral("filterMidKill"), request.midKill);
+    applyKill(QStringLiteral("filterHighKill"), request.highKill);
 
     bool hotcueAvailable = true;
     for (const DeckAction& action : request.actions) {
@@ -215,6 +281,19 @@ void Adapter::applyControls(int deckNumber, const DeckRequest& request) {
             ControlProxy beatjump(group, QStringLiteral("beatjump"), this);
             beatjump.set(action.value);
             beatjump.set(0.0);
+            continue;
+        }
+        if (action.type == DeckActionType::BeatSync ||
+                action.type == DeckActionType::PhaseSync ||
+                action.type == DeckActionType::TempoSync) {
+            const QString key = action.type == DeckActionType::BeatSync
+                    ? QStringLiteral("beatsync")
+                    : action.type == DeckActionType::PhaseSync
+                    ? QStringLiteral("beatsync_phase")
+                    : QStringLiteral("beatsync_tempo");
+            ControlProxy syncAction(group, key, this);
+            syncAction.set(1.0);
+            syncAction.set(0.0);
             continue;
         }
         QString key;
@@ -248,6 +327,9 @@ void Adapter::applyControls(int deckNumber, const DeckRequest& request) {
             break;
         case DeckActionType::HotcueGoto:
         case DeckActionType::BeatJump:
+        case DeckActionType::BeatSync:
+        case DeckActionType::PhaseSync:
+        case DeckActionType::TempoSync:
             break;
         }
         ControlProxy control(group, key, this);
