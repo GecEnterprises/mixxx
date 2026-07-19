@@ -7,7 +7,7 @@
 namespace mixxx::tidaldecks {
 namespace {
 
-constexpr auto kAddress = "/mixxx/tidal-decks/v1/deck/apply";
+constexpr auto kV2Address = "/mixxx/tidal-decks/v2/deck/apply";
 
 void setError(QString* pError, const QString& error) {
     if (pError) {
@@ -34,69 +34,93 @@ bool isLoadCode(const QString& value) {
 std::optional<DeckRequest> DeckRequest::fromOscMessage(
         const mixxx::osc::Message& message,
         QString* pError) {
-    if (message.address != QLatin1String(kAddress)) {
+    if (message.address != QLatin1String(kV2Address)) {
         setError(pError, QStringLiteral("unexpected address"));
         return std::nullopt;
     }
-    if (message.arguments.size() != 5 ||
+    if (message.arguments.size() < 4 || message.arguments.size() % 2 != 0 ||
             !std::holds_alternative<qint32>(message.arguments[0]) ||
-            !std::holds_alternative<QString>(message.arguments[1]) ||
-            !std::holds_alternative<float>(message.arguments[2]) ||
-            !std::holds_alternative<qint32>(message.arguments[3]) ||
-            !std::holds_alternative<qint32>(message.arguments[4])) {
-        setError(pError, QStringLiteral("expected argument types ,isfii"));
+            !std::holds_alternative<qint32>(message.arguments[1])) {
+        setError(pError, QStringLiteral("expected request ID, deck, and operation pairs"));
         return std::nullopt;
     }
-
     DeckRequest request;
-    request.deckNumber = std::get<qint32>(message.arguments[0]);
-    const QString loadCode = std::get<QString>(message.arguments[1]);
-    const float volume = std::get<float>(message.arguments[2]);
-    const qint32 transport = std::get<qint32>(message.arguments[3]);
-    const qint32 hotcue = std::get<qint32>(message.arguments[4]);
-
+    request.requestId = std::get<qint32>(message.arguments[0]);
+    request.deckNumber = std::get<qint32>(message.arguments[1]);
     if (request.deckNumber < 1) {
         setError(pError, QStringLiteral("deck number must be positive"));
         return std::nullopt;
     }
-    if (!loadCode.isEmpty() && !isLoadCode(loadCode)) {
-        setError(pError,
-                QStringLiteral("Load Code must be six lowercase ASCII letters or digits"));
-        return std::nullopt;
-    }
-    if (!std::isfinite(volume) ||
-            (volume != -1.0F && (volume < 0.0F || volume > 1.0F))) {
-        setError(pError,
-                QStringLiteral("volume must be -1 or finite and between 0 and 1"));
-        return std::nullopt;
-    }
-    if (transport < static_cast<qint32>(Transport::Stop) || transport > 2) {
-        setError(pError, QStringLiteral("transport must be -1, 0, 1, or 2"));
-        return std::nullopt;
-    }
-    if (hotcue < 0 || hotcue > kMaxNumberOfHotcues) {
-        setError(pError,
-                QStringLiteral("hotcue must be 0 or between 1 and %1")
-                        .arg(kMaxNumberOfHotcues));
-        return std::nullopt;
-    }
-
-    if (!loadCode.isEmpty()) {
-        request.loadCode = loadCode;
-    }
-    if (volume >= 0.0F) {
-        request.volume = volume;
-    }
-    if (transport != 2) {
-        request.transport = static_cast<Transport>(transport);
-    }
-    if (hotcue != 0) {
-        request.hotcue = hotcue;
-    }
-    if (!request.loadCode && !request.volume && !request.transport &&
-            !request.hotcue) {
-        setError(pError, QStringLiteral("at least one deck operation is required"));
-        return std::nullopt;
+    for (qsizetype index = 2; index < message.arguments.size(); index += 2) {
+        if (!std::holds_alternative<QString>(message.arguments[index])) {
+            setError(pError, QStringLiteral("operation name must be a string"));
+            return std::nullopt;
+        }
+        const QString name = std::get<QString>(message.arguments[index]);
+        const auto& value = message.arguments[index + 1];
+        if (name == QStringLiteral("load") && std::holds_alternative<QString>(value)) {
+            const QString code = std::get<QString>(value);
+            if (!isLoadCode(code)) {
+                setError(pError, QStringLiteral("invalid Load Code"));
+                return std::nullopt;
+            }
+            request.loadCode = code;
+        } else if (name == QStringLiteral("volume") && std::holds_alternative<float>(value)) {
+            const float volume = std::get<float>(value);
+            if (!std::isfinite(volume) || volume < 0.0F || volume > 1.0F) {
+                setError(pError, QStringLiteral("volume must be finite and between 0 and 1"));
+                return std::nullopt;
+            }
+            request.volume = volume;
+        } else if (name == QStringLiteral("transport") && std::holds_alternative<qint32>(value)) {
+            const qint32 transport = std::get<qint32>(value);
+            if (transport < -1 || transport > 1) {
+                setError(pError, QStringLiteral("invalid transport"));
+                return std::nullopt;
+            }
+            request.transport = static_cast<Transport>(transport);
+        } else if (name == QStringLiteral("loop.enabled") && std::holds_alternative<qint32>(value)) {
+            const qint32 enabled = std::get<qint32>(value);
+            if (enabled != 0 && enabled != 1) {
+                setError(pError, QStringLiteral("loop.enabled must be 0 or 1"));
+                return std::nullopt;
+            }
+            request.loopEnabled = enabled == 1;
+        } else if (name == QStringLiteral("loop.beats") && std::holds_alternative<float>(value)) {
+            const float beats = std::get<float>(value);
+            if (!std::isfinite(beats) || beats <= 0.0F || beats > 512.0F) {
+                setError(pError, QStringLiteral("loop.beats must be greater than 0 and at most 512"));
+                return std::nullopt;
+            }
+            request.loopBeats = beats;
+        } else if (std::holds_alternative<qint32>(value)) {
+            const int actionValue = std::get<qint32>(value);
+            std::optional<DeckActionType> type;
+            if (name == QStringLiteral("hotcue.goto"))
+                type = DeckActionType::HotcueGoto;
+            else if (name == QStringLiteral("loop.in"))
+                type = DeckActionType::LoopIn;
+            else if (name == QStringLiteral("loop.out"))
+                type = DeckActionType::LoopOut;
+            else if (name == QStringLiteral("loop.exit"))
+                type = DeckActionType::LoopExit;
+            else if (name == QStringLiteral("loop.recall"))
+                type = DeckActionType::LoopRecall;
+            else if (name == QStringLiteral("loop.reloop"))
+                type = DeckActionType::Reloop;
+            else if (name == QStringLiteral("loop.halve"))
+                type = DeckActionType::LoopHalve;
+            else if (name == QStringLiteral("loop.double"))
+                type = DeckActionType::LoopDouble;
+            if (!type || (type == DeckActionType::HotcueGoto ? actionValue < 1 || actionValue > kMaxNumberOfHotcues : actionValue != 1)) {
+                setError(pError, QStringLiteral("invalid or unsupported operation %1").arg(name));
+                return std::nullopt;
+            }
+            request.actions.append(DeckAction{*type, actionValue});
+        } else {
+            setError(pError, QStringLiteral("invalid or unsupported operation %1").arg(name));
+            return std::nullopt;
+        }
     }
     return request;
 }

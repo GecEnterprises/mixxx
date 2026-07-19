@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QList>
 #include <QMetaType>
 #include <QString>
 #include <optional>
@@ -14,12 +15,32 @@ enum class Transport : qint32 {
     Play = 1,
 };
 
+enum class DeckActionType {
+    HotcueGoto,
+    LoopIn,
+    LoopOut,
+    LoopExit,
+    LoopRecall,
+    Reloop,
+    LoopHalve,
+    LoopDouble,
+};
+
+struct DeckAction {
+    DeckActionType type;
+    int value{1};
+    bool operator==(const DeckAction&) const = default;
+};
+
 struct DeckRequest {
+    qint32 requestId{0};
     int deckNumber{0};
     std::optional<QString> loadCode;
     std::optional<float> volume;
     std::optional<Transport> transport;
-    std::optional<int> hotcue;
+    std::optional<bool> loopEnabled;
+    std::optional<float> loopBeats;
+    QList<DeckAction> actions;
 
     bool operator==(const DeckRequest&) const = default;
 

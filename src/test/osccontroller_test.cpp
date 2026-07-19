@@ -210,11 +210,16 @@ TEST_F(OscControllerTest, DispatchesTidalDecksRequest) {
     const Configuration configuration = startController(&controller);
 
     send(configuration,
-            Message{QStringLiteral("/mixxx/tidal-decks/v1/deck/apply"),
-                    {qint32{1},
-                            QStringLiteral("funstu"),
-                            0.5F,
+            Message{QStringLiteral("/mixxx/tidal-decks/v2/deck/apply"),
+                    {qint32{42},
                             qint32{1},
+                            QStringLiteral("load"),
+                            QStringLiteral("funstu"),
+                            QStringLiteral("volume"),
+                            0.5F,
+                            QStringLiteral("transport"),
+                            qint32{1},
+                            QStringLiteral("hotcue.goto"),
                             qint32{2}}});
 
     ASSERT_TRUE(requestSpy.wait());
@@ -222,14 +227,17 @@ TEST_F(OscControllerTest, DispatchesTidalDecksRequest) {
                                  .first()
                                  .value<mixxx::tidaldecks::DeckRequest>();
     EXPECT_EQ(request.deckNumber, 1);
+    EXPECT_EQ(request.requestId, 42);
     ASSERT_TRUE(request.loadCode);
     EXPECT_EQ(*request.loadCode, QStringLiteral("funstu"));
     ASSERT_TRUE(request.volume);
     EXPECT_FLOAT_EQ(*request.volume, 0.5F);
     ASSERT_TRUE(request.transport);
     EXPECT_EQ(*request.transport, mixxx::tidaldecks::Transport::Play);
-    ASSERT_TRUE(request.hotcue);
-    EXPECT_EQ(*request.hotcue, 2);
+    ASSERT_EQ(request.actions.size(), 1);
+    EXPECT_EQ(request.actions[0].type,
+            mixxx::tidaldecks::DeckActionType::HotcueGoto);
+    EXPECT_EQ(request.actions[0].value, 2);
 }
 
 TEST_F(OscControllerTest, InvalidSetMessagesAreDropped) {

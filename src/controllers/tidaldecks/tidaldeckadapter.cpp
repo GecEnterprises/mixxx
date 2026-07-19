@@ -36,9 +36,13 @@ DeckRequest mergeRequests(DeckRequest base, const DeckRequest& patch) {
     if (patch.transport) {
         base.transport = patch.transport;
     }
-    if (patch.hotcue) {
-        base.hotcue = patch.hotcue;
+    if (patch.loopEnabled) {
+        base.loopEnabled = patch.loopEnabled;
     }
+    if (patch.loopBeats) {
+        base.loopBeats = patch.loopBeats;
+    }
+    base.actions.append(patch.actions);
     return base;
 }
 
@@ -170,19 +174,78 @@ void Adapter::applyControls(int deckNumber, const DeckRequest& request) {
         volume.set(*request.volume);
     }
 
-    bool hotcueAvailable = true;
-    if (request.hotcue) {
-        ControlProxy hotcueEnabled(group,
-                QStringLiteral("hotcue_%1_enabled").arg(*request.hotcue),
-                this);
-        hotcueAvailable = hotcueEnabled.toBool();
-        if (hotcueAvailable) {
-            ControlProxy hotcueGoto(group,
-                    QStringLiteral("hotcue_%1_goto").arg(*request.hotcue),
-                    this);
-            hotcueGoto.set(1.0);
-            hotcueGoto.set(0.0);
+    if (request.loopBeats) {
+        ControlProxy beatloopSize(group, QStringLiteral("beatloop_size"), this);
+        if (beatloopSize.get() != *request.loopBeats) {
+            beatloopSize.set(*request.loopBeats);
         }
+        ControlProxy loopEnabled(group, QStringLiteral("loop_enabled"), this);
+        if (!loopEnabled.toBool()) {
+            ControlProxy activate(group, QStringLiteral("beatloop_activate"), this);
+            activate.set(1.0);
+            activate.set(0.0);
+        }
+    }
+    if (request.loopEnabled) {
+        ControlProxy loopEnabled(group, QStringLiteral("loop_enabled"), this);
+        if (loopEnabled.toBool() != *request.loopEnabled) {
+            loopEnabled.set(*request.loopEnabled ? 1.0 : 0.0);
+        }
+    }
+
+    bool hotcueAvailable = true;
+    for (const DeckAction& action : request.actions) {
+        if (action.type == DeckActionType::HotcueGoto) {
+            const int hotcue = action.value;
+            ControlProxy hotcueEnabled(group,
+                    QStringLiteral("hotcue_%1_enabled").arg(hotcue),
+                    this);
+            const bool thisHotcueAvailable = hotcueEnabled.toBool();
+            hotcueAvailable = hotcueAvailable && thisHotcueAvailable;
+            if (thisHotcueAvailable) {
+                ControlProxy hotcueGoto(group,
+                        QStringLiteral("hotcue_%1_goto").arg(hotcue),
+                        this);
+                hotcueGoto.set(1.0);
+                hotcueGoto.set(0.0);
+            }
+            continue;
+        }
+        QString key;
+        switch (action.type) {
+        case DeckActionType::LoopIn:
+            key = QStringLiteral("loop_in");
+            break;
+        case DeckActionType::LoopOut:
+            key = QStringLiteral("loop_out");
+            break;
+        case DeckActionType::LoopExit:
+            key = QStringLiteral("loop_exit");
+            break;
+        case DeckActionType::LoopRecall: {
+            ControlProxy loopEnabled(group, QStringLiteral("loop_enabled"), this);
+            if (!loopEnabled.toBool()) {
+                ControlProxy recall(group, QStringLiteral("reloop_toggle"), this);
+                recall.set(1.0);
+                recall.set(0.0);
+            }
+            continue;
+        }
+        case DeckActionType::Reloop:
+            key = QStringLiteral("reloop_toggle");
+            break;
+        case DeckActionType::LoopHalve:
+            key = QStringLiteral("loop_halve");
+            break;
+        case DeckActionType::LoopDouble:
+            key = QStringLiteral("loop_double");
+            break;
+        case DeckActionType::HotcueGoto:
+            break;
+        }
+        ControlProxy control(group, key, this);
+        control.set(1.0);
+        control.set(0.0);
     }
 
     if (request.transport) {
@@ -213,12 +276,12 @@ void Adapter::applyControls(int deckNumber, const DeckRequest& request) {
     }
 
     report(true,
-            tr("TidalDecks applied deck %1%2")
+            tr("TidalDecks applied request %1 to deck %2%3")
+                    .arg(request.requestId)
                     .arg(deckNumber)
                     .arg(hotcueAvailable
                                     ? QString()
-                                    : tr(" (hotcue %1 missing; skipped)")
-                                              .arg(*request.hotcue)));
+                                    : tr(" (hotcue missing; skipped)")));
 }
 
 void Adapter::finishRequest(int deckNumber, const TrackPointer& pTrack) {

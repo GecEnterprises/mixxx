@@ -26,7 +26,7 @@ const QString kFeedbackPortKey = QStringLiteral("FeedbackPort");
 const QString kSetAddress = QStringLiteral("/mixxx/v1/control/set");
 const QString kTriggerAddress = QStringLiteral("/mixxx/v1/control/trigger");
 const QString kTidalDecksApplyAddress =
-        QStringLiteral("/mixxx/tidal-decks/v1/deck/apply");
+        QStringLiteral("/mixxx/tidal-decks/v2/deck/apply");
 
 Q_LOGGING_CATEGORY(kOscControllerLog, "controllers.osc")
 
@@ -149,7 +149,7 @@ class OscController::Worker final : public QObject {
         if (!request) {
             emitActivity(false,
                     tr("Malformed %1 request: %2")
-                            .arg(kTidalDecksApplyAddress, error));
+                            .arg(message.address, error));
             warnRateLimited(
                     tr("Dropping malformed TidalDecks deck/apply message: %1")
                             .arg(error));
@@ -157,8 +157,9 @@ class OscController::Worker final : public QObject {
         }
         emit tidalDecksDeckRequest(*request);
         emitActivity(true,
-                tr("%1 deck %2, Load Code %3")
-                        .arg(kTidalDecksApplyAddress)
+                tr("%1 request %2, deck %3, Load Code %4")
+                        .arg(message.address)
+                        .arg(request->requestId)
                         .arg(request->deckNumber)
                         .arg(request->loadCode.value_or(
                                 tr("unchanged"))));
