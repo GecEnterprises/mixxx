@@ -196,7 +196,7 @@ void Adapter::applyControls(int deckNumber, const DeckRequest& request) {
     bool hotcueAvailable = true;
     for (const DeckAction& action : request.actions) {
         if (action.type == DeckActionType::HotcueGoto) {
-            const int hotcue = action.value;
+            const int hotcue = static_cast<int>(action.value);
             ControlProxy hotcueEnabled(group,
                     QStringLiteral("hotcue_%1_enabled").arg(hotcue),
                     this);
@@ -209,6 +209,12 @@ void Adapter::applyControls(int deckNumber, const DeckRequest& request) {
                 hotcueGoto.set(1.0);
                 hotcueGoto.set(0.0);
             }
+            continue;
+        }
+        if (action.type == DeckActionType::BeatJump) {
+            ControlProxy beatjump(group, QStringLiteral("beatjump"), this);
+            beatjump.set(action.value);
+            beatjump.set(0.0);
             continue;
         }
         QString key;
@@ -241,6 +247,7 @@ void Adapter::applyControls(int deckNumber, const DeckRequest& request) {
             key = QStringLiteral("loop_double");
             break;
         case DeckActionType::HotcueGoto:
+        case DeckActionType::BeatJump:
             break;
         }
         ControlProxy control(group, key, this);

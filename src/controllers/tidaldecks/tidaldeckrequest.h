@@ -17,6 +17,7 @@ enum class Transport : qint32 {
 
 enum class DeckActionType {
     HotcueGoto,
+    BeatJump,
     LoopIn,
     LoopOut,
     LoopExit,
@@ -28,7 +29,7 @@ enum class DeckActionType {
 
 struct DeckAction {
     DeckActionType type;
-    int value{1};
+    float value{1.0F};
     bool operator==(const DeckAction&) const = default;
 };
 

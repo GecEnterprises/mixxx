@@ -18,6 +18,8 @@ mixxx::osc::Message validMessage() {
                     qint32{1},
                     QStringLiteral("hotcue.goto"),
                     qint32{2},
+                    QStringLiteral("beatjump"),
+                    -8.0F,
                     QStringLiteral("loop.beats"),
                     4.0F,
                     QStringLiteral("loop.enabled"),
@@ -44,13 +46,16 @@ TEST(TidalDeckRequestTest, ParsesValidRequest) {
     EXPECT_FLOAT_EQ(*request->volume, 0.5F);
     ASSERT_TRUE(request->transport);
     EXPECT_EQ(*request->transport, mixxx::tidaldecks::Transport::Play);
-    ASSERT_EQ(request->actions.size(), 4);
+    ASSERT_EQ(request->actions.size(), 5);
     EXPECT_EQ(request->actions[0], (mixxx::tidaldecks::DeckAction{mixxx::tidaldecks::DeckActionType::HotcueGoto, 2}));
     EXPECT_EQ(request->actions[1].type,
-            mixxx::tidaldecks::DeckActionType::LoopHalve);
+            mixxx::tidaldecks::DeckActionType::BeatJump);
+    EXPECT_FLOAT_EQ(request->actions[1].value, -8.0F);
     EXPECT_EQ(request->actions[2].type,
-            mixxx::tidaldecks::DeckActionType::LoopExit);
+            mixxx::tidaldecks::DeckActionType::LoopHalve);
     EXPECT_EQ(request->actions[3].type,
+            mixxx::tidaldecks::DeckActionType::LoopExit);
+    EXPECT_EQ(request->actions[4].type,
             mixxx::tidaldecks::DeckActionType::LoopRecall);
     EXPECT_EQ(request->loopBeats, 4.0F);
     EXPECT_EQ(request->loopEnabled, true);

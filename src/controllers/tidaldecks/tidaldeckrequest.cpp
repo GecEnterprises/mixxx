@@ -93,6 +93,14 @@ std::optional<DeckRequest> DeckRequest::fromOscMessage(
                 return std::nullopt;
             }
             request.loopBeats = beats;
+        } else if (name == QStringLiteral("beatjump") && std::holds_alternative<float>(value)) {
+            const float beats = std::get<float>(value);
+            if (!std::isfinite(beats) || std::abs(beats) < 1.0F / 32.0F ||
+                    std::abs(beats) > 512.0F) {
+                setError(pError, QStringLiteral("invalid beatjump size"));
+                return std::nullopt;
+            }
+            request.actions.append(DeckAction{DeckActionType::BeatJump, beats});
         } else if (std::holds_alternative<qint32>(value)) {
             const int actionValue = std::get<qint32>(value);
             std::optional<DeckActionType> type;
@@ -116,7 +124,7 @@ std::optional<DeckRequest> DeckRequest::fromOscMessage(
                 setError(pError, QStringLiteral("invalid or unsupported operation %1").arg(name));
                 return std::nullopt;
             }
-            request.actions.append(DeckAction{*type, actionValue});
+            request.actions.append(DeckAction{*type, static_cast<float>(actionValue)});
         } else {
             setError(pError, QStringLiteral("invalid or unsupported operation %1").arg(name));
             return std::nullopt;
