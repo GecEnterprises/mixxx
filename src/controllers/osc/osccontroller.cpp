@@ -24,6 +24,7 @@ const QString kListenPortKey = QStringLiteral("ListenPort");
 const QString kFeedbackAddressKey = QStringLiteral("FeedbackAddress");
 const QString kFeedbackPortKey = QStringLiteral("FeedbackPort");
 const QString kSetAddress = QStringLiteral("/mixxx/v1/control/set");
+const QString kSetParameterAddress = QStringLiteral("/mixxx/v1/control/set-parameter");
 const QString kTriggerAddress = QStringLiteral("/mixxx/v1/control/trigger");
 
 Q_LOGGING_CATEGORY(kOscControllerLog, "controllers.osc")
@@ -127,6 +128,8 @@ class OscController::Worker final : public QObject {
     void dispatch(const Message& message) {
         if (message.address == kSetAddress) {
             dispatchSet(message);
+        } else if (message.address == kSetParameterAddress) {
+            dispatchSetParameter(message);
         } else if (message.address == kTriggerAddress) {
             dispatchTrigger(message);
         } else {
@@ -165,6 +168,38 @@ class OscController::Worker final : public QObject {
                                     std::get<QString>(message.arguments[0]),
                                     std::get<QString>(message.arguments[1]),
                                     QString::number(value)));
+        }
+    }
+
+    void dispatchSetParameter(const Message& message) {
+        if (message.arguments.size() != 3 ||
+                !std::holds_alternative<QString>(message.arguments[0]) ||
+                !std::holds_alternative<QString>(message.arguments[1]) ||
+                !std::holds_alternative<float>(message.arguments[2])) {
+            emitActivity(false, tr("Malformed %1 request").arg(kSetParameterAddress));
+            warnRateLimited(tr("Dropping malformed OSC control/set-parameter message"));
+            return;
+        }
+
+        const float parameter = std::get<float>(message.arguments[2]);
+        if (!isFinite(parameter) || parameter < 0.0F || parameter > 1.0F) {
+            emitActivity(false,
+                    tr("Rejected %1: parameter must be finite and between 0 and 1")
+                            .arg(kSetParameterAddress));
+            warnRateLimited(tr("Dropping OSC control/set-parameter outside 0..1"));
+            return;
+        }
+
+        if (ControlProxy* pProxy = writeProxy(
+                    std::get<QString>(message.arguments[0]),
+                    std::get<QString>(message.arguments[1]))) {
+            pProxy->setParameter(parameter);
+            emitActivity(true,
+                    tr("%1 %2, %3 = %4")
+                            .arg(kSetParameterAddress,
+                                    std::get<QString>(message.arguments[0]),
+                                    std::get<QString>(message.arguments[1]),
+                                    QString::number(parameter)));
         }
     }
 

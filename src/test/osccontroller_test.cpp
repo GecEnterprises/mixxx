@@ -9,6 +9,7 @@
 #include <limits>
 
 #include "control/controlobject.h"
+#include "control/controlpotmeter.h"
 #include "control/controlproxy.h"
 #include "controllers/osc/oscmessage.h"
 #include "test/mixxxtest.h"
@@ -177,6 +178,40 @@ TEST_F(OscControllerTest, SetWritesExistingControl) {
                     {key.group, key.item, 0.625F}});
 
     QTRY_COMPARE_WITH_TIMEOUT(control.get(), 0.625, 1000);
+}
+
+TEST_F(OscControllerTest, SetParameterWritesNormalizedControlValue) {
+    const ConfigKey key(
+            QStringLiteral("[OscControllerTest]"), QStringLiteral("parameter"));
+    ControlPotmeter control(key, -10.0, 10.0);
+    OscController controller;
+    const Configuration configuration = startController(&controller);
+
+    send(configuration,
+            Message{QStringLiteral("/mixxx/v1/control/set-parameter"),
+                    {key.group, key.item, 0.75F}});
+
+    QTRY_COMPARE_WITH_TIMEOUT(control.getParameter(), 0.75, 1000);
+    EXPECT_EQ(control.get(), 5.0);
+}
+
+TEST_F(OscControllerTest, InvalidSetParameterMessagesAreDropped) {
+    const ConfigKey key(QStringLiteral("[OscControllerTest]"),
+            QStringLiteral("parameter-unchanged"));
+    ControlPotmeter control(key, -10.0, 10.0);
+    control.setParameter(0.25);
+    OscController controller;
+    const Configuration configuration = startController(&controller);
+
+    send(configuration,
+            Message{QStringLiteral("/mixxx/v1/control/set-parameter"),
+                    {key.group, key.item, 1.5F}});
+    send(configuration,
+            Message{QStringLiteral("/mixxx/v1/control/set-parameter"),
+                    {key.group, key.item, qint32{1}}});
+
+    QTest::qWait(100);
+    EXPECT_EQ(control.getParameter(), 0.25);
 }
 
 TEST_F(OscControllerTest, TriggerPulsesExistingControl) {
