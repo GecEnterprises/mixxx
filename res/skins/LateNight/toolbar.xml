@@ -62,6 +62,15 @@
           </Template>
 
           <Template src="skins:LateNight/controls/button_2state_persist.xml">
+            <SetVariable name="TooltipId"></SetVariable>
+            <SetVariable name="ObjectName">GuiToggleButton</SetVariable>
+            <SetVariable name="Size">83f,20f</SetVariable>
+            <SetVariable name="state_0_text">TIDALDECKS</SetVariable>
+            <SetVariable name="state_1_text">TIDALDECKS</SetVariable>
+            <SetVariable name="ConfigKey">[Skin],show_tidal_decks</SetVariable>
+          </Template>
+
+          <Template src="skins:LateNight/controls/button_2state_persist.xml">
             <SetVariable name="TooltipId">show_samplers</SetVariable>
             <SetVariable name="ObjectName">GuiToggleButton</SetVariable>
             <SetVariable name="Size">71f,20f</SetVariable>
