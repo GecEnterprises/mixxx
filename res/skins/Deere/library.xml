@@ -24,7 +24,7 @@
             <Orientation>horizontal</Orientation>
             <SizePolicy>me,me</SizePolicy>
             <SplitSizesConfigKey>[Skin],librarySidebar_splitsize</SplitSizesConfigKey>
-            <SplitSizes>2,8</SplitSizes>
+            <SplitSizes>2,6,2</SplitSizes>
             <Children>
               <WidgetGroup>
                 <Layout>vertical</Layout>
@@ -77,6 +77,20 @@
                      other colors are the defaults. -->
                 <SignalColor><Variable name="SignalColor"/></SignalColor>
               </Library>
+
+              <WidgetGroup>
+                <ObjectName>TidalDecksContainer</ObjectName>
+                <MinimumSize>220,120</MinimumSize>
+                <SizePolicy>min,me</SizePolicy>
+                <Layout>vertical</Layout>
+                <Children>
+                  <TidalDecks/>
+                </Children>
+                <Connection>
+                  <ConfigKey>[Skin],show_tidal_decks</ConfigKey>
+                  <BindProperty>visible</BindProperty>
+                </Connection>
+              </WidgetGroup>
 
             </Children>
             <!--Connection>

@@ -1,6 +1,8 @@
 #pragma once
 
 #include <QHash>
+#include <QDateTime>
+#include <QList>
 #include <QObject>
 #include <memory>
 
@@ -14,6 +16,21 @@ class PlayerManager;
 class TrackCollectionManager;
 
 namespace mixxx::tidaldecks {
+
+struct DeckDiagnostics {
+    int generation{0};
+    qint32 requestId{0};
+    QString loadCode;
+    QString state{QStringLiteral("idle")};
+    QString detail;
+};
+
+struct LifecycleEvent {
+    QDateTime timestamp;
+    int deckNumber{0};
+    bool accepted{true};
+    QString summary;
+};
 
 namespace detail {
 
@@ -40,6 +57,12 @@ class Adapter final : public QObject {
             TrackCollectionManager* pTrackCollectionManager,
             PlayerManager* pPlayerManager);
 
+    DeckDiagnostics deckDiagnostics(int deckNumber) const;
+    QList<LifecycleEvent> recentEvents() const;
+
+  signals:
+    void diagnosticsChanged();
+
   private:
     struct PendingRequest {
         TrackId trackId;
@@ -49,12 +72,15 @@ class Adapter final : public QObject {
     void applyRequest(const DeckRequest& request);
     void applyControls(int deckNumber, const DeckRequest& request);
     void finishRequest(int deckNumber, const TrackPointer& pTrack);
-    void report(bool accepted, const QString& summary);
+    void report(int deckNumber, bool accepted, const QString& summary);
+    void updateDeckDiagnostics(int deckNumber, DeckDiagnostics diagnostics);
 
     const std::shared_ptr<ControllerManager> m_pControllerManager;
     TrackCollectionManager* const m_pTrackCollectionManager;
     PlayerManager* const m_pPlayerManager;
     QHash<int, PendingRequest> m_pendingByDeck;
+    QHash<int, DeckDiagnostics> m_deckDiagnostics;
+    QList<LifecycleEvent> m_recentEvents;
 };
 
 } // namespace mixxx::tidaldecks

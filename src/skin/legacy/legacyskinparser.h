@@ -20,6 +20,9 @@ class PlayerManager;
 class EffectsManager;
 class RecordingManager;
 class ControllerManager;
+namespace mixxx::tidaldecks {
+class Adapter;
+}
 class SkinContext;
 class WLabel;
 class WStemLabel;
@@ -36,6 +39,7 @@ class LegacySkinParser : public QObject, public SkinParser {
             KeyboardEventFilter* pKeyboard,
             PlayerManager* pPlayerManager,
             ControllerManager* pControllerManager,
+            mixxx::tidaldecks::Adapter* pTidalDecksAdapter,
             Library* pLibrary,
             VinylControlManager* pVCMan,
             EffectsManager* pEffectsManager,
@@ -127,6 +131,7 @@ class LegacySkinParser : public QObject, public SkinParser {
     QWidget* parseSearchBox(const QDomElement& node);
     QWidget* parseLibrary(const QDomElement& node);
     QWidget* parseLibrarySidebar(const QDomElement& node);
+    QWidget* parseTidalDecks(const QDomElement& node);
     QWidget* parseBattery(const QDomElement& node);
     QWidget* parseRecordingDuration(const QDomElement& node);
     QWidget* parseCoverArt(const QDomElement& node);
@@ -171,6 +176,7 @@ class LegacySkinParser : public QObject, public SkinParser {
     KeyboardEventFilter* m_pKeyboard;
     PlayerManager* m_pPlayerManager;
     ControllerManager* m_pControllerManager;
+    mixxx::tidaldecks::Adapter* m_pTidalDecksAdapter;
     Library* m_pLibrary;
     VinylControlManager* m_pVCManager;
     EffectsManager* m_pEffectsManager;

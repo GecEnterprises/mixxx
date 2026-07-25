@@ -1246,6 +1246,7 @@ add_library(
   src/controllers/osc/dlgprefosccontroller.cpp
   src/controllers/tidaldecks/tidaldeckadapter.cpp
   src/controllers/tidaldecks/tidaldeckrequest.cpp
+  src/widget/wtidaldecks.cpp
   src/controllers/scripting/colormapper.cpp
   src/controllers/scripting/colormapperjsproxy.cpp
   src/controllers/scripting/controllerscriptenginebase.cpp

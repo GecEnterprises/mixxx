@@ -14,6 +14,7 @@
 #include "control/controlpushbutton.h"
 #include "controllers/controllerlearningeventfilter.h"
 #include "controllers/controllermanager.h"
+#include "controllers/tidaldecks/tidaldeckadapter.h"
 #include "controllers/keyboard/keyboardeventfilter.h"
 #include "library/basetracktablemodel.h"
 #include "library/library.h"
@@ -84,6 +85,7 @@
 #include "widget/wstemlabel.h"
 #endif
 #include "widget/wtime.h"
+#include "widget/wtidaldecks.h"
 #include "widget/wtrackproperty.h"
 #include "widget/wtrackwidgetgroup.h"
 #include "widget/wvumeter.h"
@@ -168,6 +170,7 @@ LegacySkinParser::LegacySkinParser(UserSettingsPointer pConfig)
           m_pKeyboard(nullptr),
           m_pPlayerManager(nullptr),
           m_pControllerManager(nullptr),
+          m_pTidalDecksAdapter(nullptr),
           m_pLibrary(nullptr),
           m_pVCManager(nullptr),
           m_pEffectsManager(nullptr),
@@ -180,6 +183,7 @@ LegacySkinParser::LegacySkinParser(UserSettingsPointer pConfig,
         KeyboardEventFilter* pKeyboard,
         PlayerManager* pPlayerManager,
         ControllerManager* pControllerManager,
+        mixxx::tidaldecks::Adapter* pTidalDecksAdapter,
         Library* pLibrary,
         VinylControlManager* pVCMan,
         EffectsManager* pEffectsManager,
@@ -189,6 +193,7 @@ LegacySkinParser::LegacySkinParser(UserSettingsPointer pConfig,
           m_pKeyboard(pKeyboard),
           m_pPlayerManager(pPlayerManager),
           m_pControllerManager(pControllerManager),
+          m_pTidalDecksAdapter(pTidalDecksAdapter),
           m_pLibrary(pLibrary),
           m_pVCManager(pVCMan),
           m_pEffectsManager(pEffectsManager),
@@ -646,6 +651,8 @@ QList<QWidget*> LegacySkinParser::parseNode(const QDomElement& node) {
         result = wrapWidget(parseLibrarySidebar(node));
     } else if (nodeName == "Library") {
         result = wrapWidget(parseLibrary(node));
+    } else if (nodeName == "TidalDecks") {
+        result = wrapWidget(parseTidalDecks(node));
     } else if (nodeName == "Key") {
         result = wrapWidget(parseEngineKey(node));
     } else if (nodeName == "Battery") {
@@ -1718,6 +1725,12 @@ QWidget* LegacySkinParser::parseLibrarySidebar(const QDomElement& node) {
     m_pLibrary->bindSidebarWidget(pLibrarySidebar);
     commonWidgetSetup(node, pLibrarySidebar, false);
     return pLibrarySidebar;
+}
+
+QWidget* LegacySkinParser::parseTidalDecks(const QDomElement& node) {
+    auto* pWidget = new WTidalDecks(m_pTidalDecksAdapter, m_pParent);
+    setupWidget(node, pWidget);
+    return pWidget;
 }
 
 QWidget* LegacySkinParser::parseTableView(const QDomElement& node) {

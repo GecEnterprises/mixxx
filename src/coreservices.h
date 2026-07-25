@@ -76,6 +76,10 @@ class CoreServices : public QObject {
         return m_pControllerManager;
     }
 
+    tidaldecks::Adapter* getTidalDecksAdapter() const {
+        return m_pTidalDecksAdapter.get();
+    }
+
     std::shared_ptr<VinylControlManager> getVinylControlManager() const {
         return m_pVCManager;
     }

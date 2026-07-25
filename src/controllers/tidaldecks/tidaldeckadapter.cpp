@@ -10,6 +10,10 @@
 
 namespace mixxx::tidaldecks {
 
+namespace {
+constexpr int kMaximumRecentEvents = 100;
+}
+
 namespace detail {
 
 LoadAction determineLoadAction(
@@ -101,9 +105,17 @@ Adapter::Adapter(QObject* pParent,
     }
 }
 
+DeckDiagnostics Adapter::deckDiagnostics(int deckNumber) const {
+    return m_deckDiagnostics.value(deckNumber);
+}
+
+QList<LifecycleEvent> Adapter::recentEvents() const {
+    return m_recentEvents;
+}
+
 void Adapter::applyRequest(const DeckRequest& request) {
     if (request.deckNumber > m_pPlayerManager->numberOfDecks()) {
-        report(false,
+        report(request.deckNumber, false,
                 tr("TidalDecks rejected deck %1: deck is not available")
                         .arg(request.deckNumber));
         return;
@@ -112,7 +124,7 @@ void Adapter::applyRequest(const DeckRequest& request) {
     BaseTrackPlayer* pDeck =
             m_pPlayerManager->getDeckBase(request.deckNumber - 1);
     if (!pDeck) {
-        report(false,
+        report(request.deckNumber, false,
                 tr("TidalDecks rejected deck %1: player is unavailable")
                         .arg(request.deckNumber));
         return;
@@ -122,7 +134,12 @@ void Adapter::applyRequest(const DeckRequest& request) {
     if (!request.loadCode) {
         if (pending != m_pendingByDeck.end()) {
             pending->request = detail::mergeRequests(pending->request, request);
-            report(true,
+            DeckDiagnostics diagnostics = deckDiagnostics(request.deckNumber);
+            diagnostics.requestId = request.requestId;
+            diagnostics.state = QStringLiteral("pending");
+            diagnostics.detail = tr("controls merged into pending load");
+            updateDeckDiagnostics(request.deckNumber, diagnostics);
+            report(request.deckNumber, true,
                     tr("TidalDecks updated pending controls on deck %1")
                             .arg(request.deckNumber));
         } else {
@@ -135,7 +152,13 @@ void Adapter::applyRequest(const DeckRequest& request) {
             m_pTrackCollectionManager->tidalDecksLoadCodeIndex().trackForCode(
                     *request.loadCode);
     if (!trackId.isValid()) {
-        report(false,
+        DeckDiagnostics diagnostics = deckDiagnostics(request.deckNumber);
+        diagnostics.requestId = request.requestId;
+        diagnostics.loadCode = *request.loadCode;
+        diagnostics.state = QStringLiteral("rejected");
+        diagnostics.detail = tr("track not found");
+        updateDeckDiagnostics(request.deckNumber, diagnostics);
+        report(request.deckNumber, false,
                 tr("TidalDecks rejected Load Code %1: track not found")
                         .arg(*request.loadCode));
         return;
@@ -149,13 +172,21 @@ void Adapter::applyRequest(const DeckRequest& request) {
             trackId, loadedTrackId, pendingTrackId)) {
     case detail::LoadAction::UpdatePending:
         pending->request = detail::mergeRequests(pending->request, request);
-        report(true,
+        updateDeckDiagnostics(request.deckNumber,
+                DeckDiagnostics{deckDiagnostics(request.deckNumber).generation,
+                        request.requestId, *request.loadCode,
+                        QStringLiteral("pending"), tr("load already in progress")});
+        report(request.deckNumber, true,
                 tr("TidalDecks updated pending %1 on deck %2; load already in progress")
                         .arg(*request.loadCode)
                         .arg(request.deckNumber));
         return;
     case detail::LoadAction::ReuseLoaded:
-        report(true,
+        updateDeckDiagnostics(request.deckNumber,
+                DeckDiagnostics{deckDiagnostics(request.deckNumber).generation,
+                        request.requestId, *request.loadCode,
+                        QStringLiteral("ready"), tr("already loaded")});
+        report(request.deckNumber, true,
                 tr("TidalDecks reusing %1 already loaded on deck %2")
                         .arg(*request.loadCode)
                         .arg(request.deckNumber));
@@ -167,7 +198,13 @@ void Adapter::applyRequest(const DeckRequest& request) {
 
     TrackPointer pTrack = m_pTrackCollectionManager->getTrackById(trackId);
     if (!pTrack) {
-        report(false,
+        DeckDiagnostics diagnostics = deckDiagnostics(request.deckNumber);
+        diagnostics.requestId = request.requestId;
+        diagnostics.loadCode = *request.loadCode;
+        diagnostics.state = QStringLiteral("rejected");
+        diagnostics.detail = tr("track could not be opened");
+        updateDeckDiagnostics(request.deckNumber, diagnostics);
+        report(request.deckNumber, false,
                 tr("TidalDecks rejected Load Code %1: track could not be opened")
                         .arg(*request.loadCode));
         return;
@@ -177,7 +214,11 @@ void Adapter::applyRequest(const DeckRequest& request) {
             : detail::mergeRequests(pending->request, request);
     m_pendingByDeck.insert(
             request.deckNumber, PendingRequest{trackId, pendingRequest});
-    report(true,
+    const DeckDiagnostics previous = deckDiagnostics(request.deckNumber);
+    updateDeckDiagnostics(request.deckNumber,
+            DeckDiagnostics{previous.generation, request.requestId, *request.loadCode,
+                    QStringLiteral("loading"), tr("waiting for Mixxx load completion")});
+    report(request.deckNumber, true,
             tr("TidalDecks loading %1 to deck %2")
                     .arg(*request.loadCode)
                     .arg(request.deckNumber));
@@ -375,7 +416,12 @@ void Adapter::applyControls(int deckNumber, const DeckRequest& request) {
         }
     }
 
-    report(true,
+    DeckDiagnostics diagnostics = deckDiagnostics(deckNumber);
+    diagnostics.requestId = request.requestId;
+    diagnostics.state = QStringLiteral("ready");
+    diagnostics.detail = hotcueAvailable ? tr("applied") : tr("applied; hotcue missing");
+    updateDeckDiagnostics(deckNumber, diagnostics);
+    report(deckNumber, true,
             tr("TidalDecks applied request %1 to deck %2%3")
                     .arg(request.requestId)
                     .arg(deckNumber)
@@ -392,15 +438,31 @@ void Adapter::finishRequest(int deckNumber, const TrackPointer& pTrack) {
     }
     const DeckRequest request = pending->request;
     m_pendingByDeck.remove(deckNumber);
+    DeckDiagnostics diagnostics = deckDiagnostics(deckNumber);
+    diagnostics.generation++;
+    diagnostics.loadCode = request.loadCode.value_or(QString());
+    diagnostics.detail = tr("track loaded");
+    updateDeckDiagnostics(deckNumber, diagnostics);
     applyControls(deckNumber, request);
 }
 
-void Adapter::report(bool accepted, const QString& summary) {
+void Adapter::report(int deckNumber, bool accepted, const QString& summary) {
+    m_recentEvents.append(
+            LifecycleEvent{QDateTime::currentDateTime(), deckNumber, accepted, summary});
+    if (m_recentEvents.size() > kMaximumRecentEvents) {
+        m_recentEvents.removeFirst();
+    }
+    emit diagnosticsChanged();
     m_pControllerManager->reportOscActivity(
             mixxx::osc::ActivityEntry{QDateTime::currentDateTime(),
                     mixxx::osc::ActivityDirection::Inbound,
                     accepted,
                     summary});
+}
+
+void Adapter::updateDeckDiagnostics(int deckNumber, DeckDiagnostics diagnostics) {
+    m_deckDiagnostics.insert(deckNumber, diagnostics);
+    emit diagnosticsChanged();
 }
 
 } // namespace mixxx::tidaldecks
