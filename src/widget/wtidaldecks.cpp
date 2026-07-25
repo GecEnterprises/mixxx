@@ -8,7 +8,9 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFormLayout>
+#include <QFont>
 #include <QGroupBox>
+#include <QHeaderView>
 #include <QHBoxLayout>
 #include <QInputDialog>
 #include <QJsonArray>
@@ -20,7 +22,8 @@
 #include <QPushButton>
 #include <QSaveFile>
 #include <QStandardPaths>
-#include <QTextBrowser>
+#include <QStyle>
+#include <QTableWidget>
 #include <QVBoxLayout>
 
 #include "controllers/tidaldecks/tidaldeckadapter.h"
@@ -31,10 +34,6 @@ const ConfigKey kProjectHistoryKey("[TidalDecks]", "ProjectHistory");
 constexpr int kMaxRecentProjects = 10;
 const QString kTidalDecksRevision =
         QStringLiteral("0d5c310c0d78e564657e5f5ed360d87e08232641");
-
-QString escaped(const QString& text) {
-    return text.toHtmlEscaped();
-}
 
 QString normalizedPath(const QString& path) {
     const QString trimmed = path.trimmed();
@@ -65,25 +64,11 @@ bool writeProjectFile(
     return true;
 }
 
-QString deckSummary(int deckNumber, const mixxx::tidaldecks::DeckDiagnostics& diagnostics) {
-    const QString request = diagnostics.requestId == 0
-            ? QObject::tr("none")
-            : QString::number(diagnostics.requestId);
-    const QString loadCode = diagnostics.loadCode.isEmpty()
-            ? QObject::tr("none")
-            : escaped(diagnostics.loadCode);
-    return QStringLiteral("<h3>%1</h3>"
-                          "<table>"
-                          "<tr><td><b>%2</b></td><td>%3</td></tr>"
-                          "<tr><td><b>%4</b></td><td>%5</td></tr>"
-                          "<tr><td><b>%6</b></td><td>%7</td></tr>"
-                          "<tr><td><b>%8</b></td><td>%9</td></tr>"
-                          "</table>")
-            .arg(QObject::tr("Deck %1").arg(deckNumber),
-                    QObject::tr("State"), escaped(diagnostics.state),
-                    QObject::tr("Generation"), QString::number(diagnostics.generation),
-                    QObject::tr("Request"), request,
-                    QObject::tr("Load Code"), loadCode);
+QTableWidgetItem* makeTableItem(const QString& text) {
+    auto* pItem = new QTableWidgetItem(text);
+    pItem->setFlags(pItem->flags() & ~Qt::ItemIsEditable);
+    pItem->setTextAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+    return pItem;
 }
 
 } // namespace
@@ -95,22 +80,45 @@ WTidalDecks::WTidalDecks(mixxx::tidaldecks::Adapter* pAdapter,
           m_pAdapter(pAdapter),
           m_pConfig(std::move(pConfig)),
           m_pProjectHistory(new QComboBox(this)),
+          m_pAdapterStatus(new QLabel(this)),
           m_pGhcStatus(new QLabel(this)),
           m_pCabalStatus(new QLabel(this)),
           m_pPulsarStatus(new QLabel(this)),
           m_pPulsarPackageStatus(new QLabel(this)),
           m_pProjectStatus(new QLabel(this)),
-          m_pDiagnostics(new QTextBrowser(this)) {
+          m_pActivitySummary(new QLabel(this)),
+          m_pRecentCommands(new QTableWidget(this)) {
     auto* pLayout = new QVBoxLayout(this);
-    pLayout->setContentsMargins(6, 6, 6, 6);
+    pLayout->setContentsMargins(8, 8, 8, 8);
+    pLayout->setSpacing(8);
+
+    auto* pHeaderLayout = new QHBoxLayout();
+    auto* pTitleLayout = new QVBoxLayout();
+    pTitleLayout->setSpacing(1);
+    auto* pTitle = new QLabel(tr("TidalDecks"), this);
+    QFont titleFont = pTitle->font();
+    titleFont.setBold(true);
+    titleFont.setPointSizeF(titleFont.pointSizeF() + 2);
+    pTitle->setFont(titleFont);
+    auto* pSubtitle = new QLabel(tr("Live-coding workspace"), this);
+    pSubtitle->setEnabled(false);
+    pTitleLayout->addWidget(pTitle);
+    pTitleLayout->addWidget(pSubtitle);
+    pHeaderLayout->addLayout(pTitleLayout);
+    pHeaderLayout->addStretch();
+    m_pAdapterStatus->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    pHeaderLayout->addWidget(m_pAdapterStatus);
+    pLayout->addLayout(pHeaderLayout);
 
     auto* pTools = new QGroupBox(tr("Tools"), this);
     auto* pToolsLayout = new QFormLayout(pTools);
+    pToolsLayout->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
     pToolsLayout->addRow(tr("GHC"), m_pGhcStatus);
     pToolsLayout->addRow(tr("Cabal"), m_pCabalStatus);
     pToolsLayout->addRow(tr("Pulsar"), m_pPulsarStatus);
     pToolsLayout->addRow(tr("Pulsar package"), m_pPulsarPackageStatus);
     auto* pRefreshTools = new QPushButton(tr("Refresh tools"), pTools);
+    pRefreshTools->setIcon(style()->standardIcon(QStyle::SP_BrowserReload));
     pToolsLayout->addRow(QString(), pRefreshTools);
     pLayout->addWidget(pTools);
 
@@ -124,17 +132,43 @@ WTidalDecks::WTidalDecks(mixxx::tidaldecks::Adapter* pAdapter,
     auto* pCreateProject = new QPushButton(tr("Create project"), pProjects);
     auto* pBrowseProject = new QPushButton(tr("Browse…"), pProjects);
     auto* pOpenPulsar = new QPushButton(tr("Open in Pulsar"), pProjects);
+    pCreateProject->setIcon(style()->standardIcon(QStyle::SP_FileDialogNewFolder));
+    pBrowseProject->setIcon(style()->standardIcon(QStyle::SP_DirOpenIcon));
+    pOpenPulsar->setIcon(style()->standardIcon(QStyle::SP_DialogOpenButton));
     pProjectButtons->addWidget(pCreateProject);
     pProjectButtons->addWidget(pBrowseProject);
     pProjectButtons->addWidget(pOpenPulsar);
     pProjectsLayout->addLayout(pProjectButtons);
     m_pProjectStatus->setWordWrap(true);
+    m_pProjectStatus->setVisible(false);
     pProjectsLayout->addWidget(m_pProjectStatus);
     pLayout->addWidget(pProjects);
 
-    m_pDiagnostics->setOpenExternalLinks(false);
-    m_pDiagnostics->setReadOnly(true);
-    pLayout->addWidget(m_pDiagnostics, 1);
+    auto* pActivity = new QGroupBox(tr("Recent commands"), this);
+    auto* pActivityLayout = new QVBoxLayout(pActivity);
+    m_pActivitySummary->setEnabled(false);
+    pActivityLayout->addWidget(m_pActivitySummary);
+    m_pRecentCommands->setColumnCount(4);
+    m_pRecentCommands->setHorizontalHeaderLabels(
+            {tr("Time"), tr("Deck"), tr("Result"), tr("Command")});
+    m_pRecentCommands->setAlternatingRowColors(true);
+    m_pRecentCommands->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    m_pRecentCommands->setSelectionBehavior(QAbstractItemView::SelectRows);
+    m_pRecentCommands->setSelectionMode(QAbstractItemView::SingleSelection);
+    m_pRecentCommands->setShowGrid(false);
+    m_pRecentCommands->setSortingEnabled(true);
+    m_pRecentCommands->setWordWrap(false);
+    m_pRecentCommands->verticalHeader()->setVisible(false);
+    m_pRecentCommands->verticalHeader()->setDefaultSectionSize(24);
+    auto* pCommandsHeader = m_pRecentCommands->horizontalHeader();
+    pCommandsHeader->setHighlightSections(false);
+    pCommandsHeader->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+    pCommandsHeader->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+    pCommandsHeader->setSectionResizeMode(2, QHeaderView::ResizeToContents);
+    pCommandsHeader->setSectionResizeMode(3, QHeaderView::Stretch);
+    m_pRecentCommands->sortItems(0, Qt::DescendingOrder);
+    pActivityLayout->addWidget(m_pRecentCommands);
+    pLayout->addWidget(pActivity, 1);
 
     if (m_pAdapter) {
         connect(m_pAdapter, &mixxx::tidaldecks::Adapter::diagnosticsChanged,
@@ -151,43 +185,48 @@ WTidalDecks::WTidalDecks(mixxx::tidaldecks::Adapter* pAdapter,
 }
 
 void WTidalDecks::refreshDiagnostics() {
+    m_pRecentCommands->setSortingEnabled(false);
+    m_pRecentCommands->setRowCount(0);
+
     if (!m_pAdapter) {
-        m_pDiagnostics->setHtml(QStringLiteral("<h2>%1</h2><p>%2</p>")
-                .arg(tr("TidalDecks"), tr("Adapter unavailable.")));
+        m_pAdapterStatus->setText(tr("Adapter unavailable"));
+        m_pActivitySummary->setText(tr("No adapter activity is available."));
+        m_pRecentCommands->setSortingEnabled(true);
         return;
     }
 
-    QString html = QStringLiteral("<h2>%1</h2><p>%2</p><p><b>%3</b> %4</p>")
-                           .arg(tr("TidalDecks"),
-                                   tr("Adapter lifecycle diagnostics"),
-                                   tr("Runtime status:"),
-                                   tr("unavailable"));
-    for (int deckNumber = 1; deckNumber <= 2; ++deckNumber) {
-        const auto diagnostics = m_pAdapter->deckDiagnostics(deckNumber);
-        html += deckSummary(deckNumber, diagnostics);
-        if (!diagnostics.detail.isEmpty()) {
-            html += QStringLiteral("<p>%1</p>").arg(escaped(diagnostics.detail));
-        }
-    }
-
-    html += QStringLiteral("<h3>%1</h3><ul>").arg(tr("Recent commands"));
+    m_pAdapterStatus->setText(tr("Adapter ready · Runtime unavailable"));
     const auto events = m_pAdapter->recentEvents();
     if (events.isEmpty()) {
-        html += QStringLiteral("<li>%1</li>").arg(tr("No TidalDecks commands received."));
+        m_pActivitySummary->setText(tr("Waiting for the first TidalDecks command."));
     } else {
+        m_pActivitySummary->setText(tr("%n command(s) in the current history", "", events.size()));
+        m_pRecentCommands->setRowCount(events.size());
+        int row = 0;
         for (auto it = events.crbegin(); it != events.crend(); ++it) {
             const QString deck = it->deckNumber > 0
                     ? tr("Deck %1").arg(it->deckNumber)
                     : tr("System");
-            const QString outcome = it->accepted ? tr("accepted") : tr("rejected");
-            html += QStringLiteral("<li><b>%1</b> %2 · %3 · %4</li>")
-                            .arg(escaped(it->timestamp.toString(Qt::ISODateWithMs)),
-                                    escaped(deck), escaped(outcome),
-                                    escaped(it->summary));
+            const QString outcome = it->accepted ? tr("Accepted") : tr("Rejected");
+            auto* pTime = makeTableItem(
+                    it->timestamp.toLocalTime().toString(QStringLiteral("MM-dd HH:mm:ss")));
+            pTime->setToolTip(it->timestamp.toLocalTime().toString(Qt::ISODateWithMs));
+            auto* pDeck = makeTableItem(deck);
+            auto* pOutcome = makeTableItem(outcome);
+            pOutcome->setIcon(style()->standardIcon(it->accepted
+                            ? QStyle::SP_DialogApplyButton
+                            : QStyle::SP_MessageBoxCritical));
+            auto* pSummary = makeTableItem(it->summary);
+            pSummary->setToolTip(it->summary);
+            m_pRecentCommands->setItem(row, 0, pTime);
+            m_pRecentCommands->setItem(row, 1, pDeck);
+            m_pRecentCommands->setItem(row, 2, pOutcome);
+            m_pRecentCommands->setItem(row, 3, pSummary);
+            ++row;
         }
     }
-    html += QStringLiteral("</ul>");
-    m_pDiagnostics->setHtml(html);
+    m_pRecentCommands->setSortingEnabled(true);
+    m_pRecentCommands->sortItems(0, Qt::DescendingOrder);
 }
 
 void WTidalDecks::refreshTools() {
@@ -461,4 +500,5 @@ void WTidalDecks::openProjectInPulsar() {
 
 void WTidalDecks::showProjectStatus(const QString& message, bool error) {
     m_pProjectStatus->setText(error ? tr("Error: %1").arg(message) : message);
+    m_pProjectStatus->setVisible(true);
 }

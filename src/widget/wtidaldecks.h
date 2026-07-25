@@ -11,7 +11,7 @@ class Adapter;
 
 class QComboBox;
 class QLabel;
-class QTextBrowser;
+class QTableWidget;
 
 class WTidalDecks final : public QWidget {
   public:
@@ -39,12 +39,14 @@ class WTidalDecks final : public QWidget {
     mixxx::tidaldecks::Adapter* const m_pAdapter;
     const UserSettingsPointer m_pConfig;
     QComboBox* const m_pProjectHistory;
+    QLabel* const m_pAdapterStatus;
     QLabel* const m_pGhcStatus;
     QLabel* const m_pCabalStatus;
     QLabel* const m_pPulsarStatus;
     QLabel* const m_pPulsarPackageStatus;
     QLabel* const m_pProjectStatus;
-    QTextBrowser* const m_pDiagnostics;
+    QLabel* const m_pActivitySummary;
+    QTableWidget* const m_pRecentCommands;
     QStringList m_recentProjects;
     int m_toolCheckGeneration{0};
 };
