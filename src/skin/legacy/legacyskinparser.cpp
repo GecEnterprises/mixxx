@@ -1728,7 +1728,7 @@ QWidget* LegacySkinParser::parseLibrarySidebar(const QDomElement& node) {
 }
 
 QWidget* LegacySkinParser::parseTidalDecks(const QDomElement& node) {
-    auto* pWidget = new WTidalDecks(m_pTidalDecksAdapter, m_pParent);
+    auto* pWidget = new WTidalDecks(m_pTidalDecksAdapter, m_pConfig, m_pParent);
     setupWidget(node, pWidget);
     return pWidget;
 }
