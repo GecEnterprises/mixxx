@@ -40,6 +40,8 @@ mixxx::osc::Message validMessage() {
                     qint32{1},
                     QStringLiteral("sync.tempo"),
                     qint32{1},
+                    QStringLiteral("crossfade.assignment"),
+                    qint32{0},
                     QStringLiteral("eq.low"),
                     0.2F,
                     QStringLiteral("eq.mid"),
@@ -91,6 +93,8 @@ TEST(TidalDeckRequestTest, ParsesValidRequest) {
             (mixxx::tidaldecks::TempoSetting{
                     mixxx::tidaldecks::TempoType::Speed, 1.05F}));
     EXPECT_EQ(request->sync, mixxx::tidaldecks::SyncSetting::Leader);
+    EXPECT_EQ(request->crossfadeAssignment,
+            mixxx::tidaldecks::CrossfadeAssignment::Left);
     EXPECT_EQ(request->lowEq, 0.2F);
     EXPECT_EQ(request->midEq, 0.5F);
     EXPECT_EQ(request->highEq, 0.8F);
@@ -150,6 +154,10 @@ TEST(TidalDeckRequestTest, RejectsWrongTypesAndValues) {
     message = validMessage();
     message.arguments[2] = QStringLiteral("unknown.operation");
     EXPECT_FALSE(mixxx::tidaldecks::DeckRequest::fromOscMessage(message));
+
+    message = validMessage();
+    message.arguments[33] = qint32{3};
+    EXPECT_FALSE(mixxx::tidaldecks::DeckRequest::fromOscMessage(message));
 }
 
 TEST(TidalDeckAdapterTest, ReusesLoadedTrackWithoutPendingLoad) {
@@ -202,6 +210,8 @@ TEST(TidalDeckAdapterTest, MergesPartialRequestIntoPendingPlan) {
     patch.tempo = mixxx::tidaldecks::TempoSetting{
             mixxx::tidaldecks::TempoType::Bpm, 128.0F};
     patch.sync = mixxx::tidaldecks::SyncSetting::On;
+    patch.crossfadeAssignment =
+            mixxx::tidaldecks::CrossfadeAssignment::Right;
     patch.lowEq = 0.25F;
     patch.highKill = false;
 
@@ -212,6 +222,7 @@ TEST(TidalDeckAdapterTest, MergesPartialRequestIntoPendingPlan) {
     EXPECT_EQ(merged.actions, patch.actions);
     EXPECT_EQ(merged.tempo, patch.tempo);
     EXPECT_EQ(merged.sync, patch.sync);
+    EXPECT_EQ(merged.crossfadeAssignment, patch.crossfadeAssignment);
     EXPECT_EQ(merged.lowEq, patch.lowEq);
     EXPECT_EQ(merged.highKill, patch.highKill);
     EXPECT_FALSE(merged.volume);

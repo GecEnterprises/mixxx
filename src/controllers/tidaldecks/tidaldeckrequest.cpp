@@ -119,6 +119,15 @@ std::optional<DeckRequest> DeckRequest::fromOscMessage(
                 return std::nullopt;
             }
             request.sync = static_cast<SyncSetting>(mode);
+        } else if (name == QStringLiteral("crossfade.assignment") &&
+                std::holds_alternative<qint32>(value)) {
+            const qint32 assignment = std::get<qint32>(value);
+            if (assignment < 0 || assignment > 2) {
+                setError(pError, QStringLiteral("invalid crossfader assignment"));
+                return std::nullopt;
+            }
+            request.crossfadeAssignment =
+                    static_cast<CrossfadeAssignment>(assignment);
         } else if ((name == QStringLiteral("eq.low") ||
                            name == QStringLiteral("eq.mid") ||
                            name == QStringLiteral("eq.high")) &&

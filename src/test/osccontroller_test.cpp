@@ -254,6 +254,8 @@ TEST_F(OscControllerTest, DispatchesTidalDecksRequest) {
                             0.5F,
                             QStringLiteral("transport"),
                             qint32{1},
+                            QStringLiteral("crossfade.assignment"),
+                            qint32{2},
                             QStringLiteral("hotcue.goto"),
                             qint32{2}}});
 
@@ -269,6 +271,8 @@ TEST_F(OscControllerTest, DispatchesTidalDecksRequest) {
     EXPECT_FLOAT_EQ(*request.volume, 0.5F);
     ASSERT_TRUE(request.transport);
     EXPECT_EQ(*request.transport, mixxx::tidaldecks::Transport::Play);
+    EXPECT_EQ(request.crossfadeAssignment,
+            mixxx::tidaldecks::CrossfadeAssignment::Right);
     ASSERT_EQ(request.actions.size(), 1);
     EXPECT_EQ(request.actions[0].type,
             mixxx::tidaldecks::DeckActionType::HotcueGoto);

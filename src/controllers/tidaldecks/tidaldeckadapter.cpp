@@ -48,6 +48,9 @@ DeckRequest mergeRequests(DeckRequest base, const DeckRequest& patch) {
     if (patch.sync) {
         base.sync = patch.sync;
     }
+    if (patch.crossfadeAssignment) {
+        base.crossfadeAssignment = patch.crossfadeAssignment;
+    }
     if (patch.lowEq)
         base.lowEq = patch.lowEq;
     if (patch.midEq)
@@ -231,6 +234,14 @@ void Adapter::applyControls(int deckNumber, const DeckRequest& request) {
             if (syncEnabled.toBool() != enabled) {
                 syncEnabled.set(enabled ? 1.0 : 0.0);
             }
+        }
+    }
+    if (request.crossfadeAssignment) {
+        ControlProxy orientation(group, QStringLiteral("orientation"), this);
+        const auto assignment =
+                static_cast<qint32>(*request.crossfadeAssignment);
+        if (orientation.get() != assignment) {
+            orientation.set(assignment);
         }
     }
     const auto applyEq = [this, &group](const QString& key, const std::optional<float>& value) {
