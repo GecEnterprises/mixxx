@@ -387,6 +387,8 @@ void WTidalDecks::createProject() {
             QByteArrayLiteral("cabal-version: 3.0\n"
                               "name: tidaldecks-session\n"
                               "version: 0.1.0.0\n"
+                              "synopsis: Local TidalDecks live-coding session\n"
+                              "license: MIT\n"
                               "build-type: Simple\n\n"
                               "library\n"
                               "  exposed-modules: Session\n"
